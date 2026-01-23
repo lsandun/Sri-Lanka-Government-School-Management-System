@@ -233,4 +233,28 @@ class TeacherController extends Controller
         $teacher->delete();
         return redirect()->route('teachers.index')->with('success', 'Teacher removed successfully.');
     }
+
+    public function exportPdf(Request $request)
+    {
+        // Fetch teachers ordered by service grade or ID
+        $teachers = Teacher::orderBy('employee_id')->get();
+
+        // Fetch Dynamic Settings
+        $settings = \App\Models\Setting::all()->pluck('value', 'key');
+        $schoolName = $settings['school_name'] ?? 'School Management System';
+        $schoolLogo = $settings['school_logo'] ?? null;
+        
+        $logoPath = null;
+        if ($schoolLogo && file_exists(public_path($schoolLogo))) {
+             $logoPath = public_path($schoolLogo);
+        }
+
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.teacher-list', [
+            'teachers' => $teachers,
+            'schoolName' => $schoolName,
+            'schoolLogo' => $logoPath,
+        ]);
+
+        return $pdf->download('staff-directory.pdf');
+    }
 }

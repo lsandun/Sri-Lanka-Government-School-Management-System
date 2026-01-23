@@ -1,7 +1,7 @@
 <script setup>
 import { ref } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
-import { HomeIcon, UserGroupIcon, AcademicCapIcon, Cog6ToothIcon } from '@heroicons/vue/24/outline';
+import { HomeIcon, UserGroupIcon, AcademicCapIcon, Cog6ToothIcon, BriefcaseIcon, CalendarIcon } from '@heroicons/vue/24/outline';
 
 const showingNavigationDropdown = ref(false);
 const showingUserDropdown = ref(false);
@@ -11,6 +11,8 @@ const navItems = [
     { name: 'Dashboard', route: 'dashboard', icon: HomeIcon },
     { name: 'Students', route: 'students.index', icon: UserGroupIcon },
     { name: 'Teachers', route: 'teachers.index', icon: AcademicCapIcon },
+    { name: 'Workload / Allocations', route: 'allocations.index', icon: BriefcaseIcon },
+    { name: 'Timetable', route: 'timetable.index', icon: CalendarIcon },
     { name: 'Settings', route: 'settings.edit', icon: Cog6ToothIcon },
 ];
 

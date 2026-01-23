@@ -53,9 +53,19 @@ Route::middleware(['auth'])->group(function () {
     Route::resource('students', StudentController::class);
     
     // Teachers
+    Route::get('/teachers/export-pdf', [\App\Http\Controllers\TeacherController::class, 'exportPdf'])->name('teachers.pdf');
     Route::resource('teachers', \App\Http\Controllers\TeacherController::class);
 
     // Settings Routes
     Route::get('/settings', [\App\Http\Controllers\SettingsController::class, 'edit'])->name('settings.edit');
     Route::post('/settings', [\App\Http\Controllers\SettingsController::class, 'update'])->name('settings.update');
+
+    // Allocations
+    Route::get('/allocations', [\App\Http\Controllers\AllocationController::class, 'index'])->name('allocations.index');
+    Route::get('/allocations/edit', [\App\Http\Controllers\AllocationController::class, 'edit'])->name('allocations.edit');
+    Route::post('/allocations', [\App\Http\Controllers\AllocationController::class, 'store'])->name('allocations.store');
+
+    // Timetable
+    Route::get('/timetable', [\App\Http\Controllers\TimetableController::class, 'index'])->name('timetable.index');
+    Route::post('/timetable', [\App\Http\Controllers\TimetableController::class, 'store'])->name('timetable.store');
 });

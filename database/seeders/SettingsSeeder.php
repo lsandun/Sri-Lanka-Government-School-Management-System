@@ -14,6 +14,17 @@ class SettingsSeeder extends Seeder
             ['key' => 'school_address', 'value' => 'Rajagalathenna, Ampara'],
             ['key' => 'school_logo', 'value' => null], // Path to logo
             ['key' => 'school_phone', 'value' => '063-222XXXX'],
+            ['key' => 'school_timing_config', 'value' => json_encode([
+                'same_time_all_week' => true,
+                'global' => ['start' => '07:30', 'end' => '13:30'],
+                'days' => [
+                    'Monday' => ['start' => '07:30', 'end' => '13:30', 'active' => true],
+                    'Tuesday' => ['start' => '07:30', 'end' => '13:30', 'active' => true],
+                    'Wednesday' => ['start' => '07:30', 'end' => '13:30', 'active' => true],
+                    'Thursday' => ['start' => '07:30', 'end' => '13:30', 'active' => true],
+                    'Friday' => ['start' => '07:30', 'end' => '11:30', 'active' => true], // Typical for Muslim schools or early Friday
+                ]
+            ])],
         ];
 
         foreach ($settings as $setting) {

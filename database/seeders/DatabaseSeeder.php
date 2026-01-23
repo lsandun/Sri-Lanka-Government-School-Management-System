@@ -21,5 +21,11 @@ class DatabaseSeeder extends Seeder
             'role' => 'admin',
             'is_active' => true,
         ]);
+
+        $this->call([
+            SettingsSeeder::class,
+            TeacherSeeder::class,
+            AllocationSeeder::class,
+        ]);
     }
 }

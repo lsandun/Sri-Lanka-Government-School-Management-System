@@ -1,16 +1,26 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, useForm } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import { Cropper } from 'vue-advanced-cropper';
 import 'vue-advanced-cropper/dist/style.css';
 
 const props = defineProps({
-    settings: Object,
+    settings: {
+        type: [Object, Array], // Accept both to avoid validation warning if empty array
+        default: () => ({}),
+    },
 });
 
+// Helper to safely access settings
+const getSetting = (key) => {
+    // If array (empty), return undefined. If object, return value.
+    if (Array.isArray(props.settings)) return undefined;
+    return props.settings[key];
+};
+
 // State
-const logoPreview = ref(props.settings.school_logo ? '/' + props.settings.school_logo : null);
+const logoPreview = ref(getSetting('school_logo') ? '/' + getSetting('school_logo') : null);
 const showCropperModal = ref(false); // Using showCropperModal as requested
 const uploadedImage = ref(null);
 const cropper = ref(null); // Ref for the cropper instance
@@ -19,10 +29,320 @@ const isFitMode = ref(false);
 
 const form = useForm({
     _method: 'POST',
-    school_name: props.settings.school_name || '',
-    school_address: props.settings.school_address || '',
-    school_phone: props.settings.school_phone || '',
+    school_name: getSetting('school_name') || '',
+    school_address: getSetting('school_address') || '',
+    school_phone: getSetting('school_phone') || '',
+    school_timing_config: getSetting('school_timing_config') ? JSON.parse(getSetting('school_timing_config')) : {
+        same_time_all_week: true,
+        global: { start: '07:30', end: '13:30' },
+        days: {
+            'Monday': { start: '07:30', end: '13:30', active: true },
+            'Tuesday': { start: '07:30', end: '13:30', active: true },
+            'Wednesday': { start: '07:30', end: '13:30', active: true },
+            'Thursday': { start: '07:30', end: '13:30', active: true },
+            'Friday': { start: '07:30', end: '13:30', active: true },
+        }
+    },
+    period_structure_config: (() => {
+        const defaults = {
+            duration_minutes: 40,
+            assembly_minutes: 15,
+            breaks: [{ name: 'Interval', start: '10:30', end: '10:50' }],
+            special_assembly: {
+                active: false,
+                day: 'Monday',
+                duration: 45,
+                strategy: 'reduce_duration'
+            }
+        };
+        const saved = getSetting('period_structure_config') ? JSON.parse(getSetting('period_structure_config')) : {};
+        
+        // Deep merge or at least robust merge for special_assembly
+        return {
+            ...defaults,
+            ...saved,
+            breaks: (saved.breaks && saved.breaks.length > 0) ? saved.breaks : defaults.breaks,
+            special_assembly: {
+                ...defaults.special_assembly,
+                ...(saved.special_assembly || {})
+            }
+        };
+    })(),
     logo: null,
+});
+
+// Timing Logic
+const toggleSameTime = () => {
+    form.school_timing_config.same_time_all_week = !form.school_timing_config.same_time_all_week;
+};
+
+const syncGlobalToDays = () => {
+    if (form.school_timing_config.same_time_all_week) {
+        const { start, end } = form.school_timing_config.global;
+        for (const day in form.school_timing_config.days) {
+            form.school_timing_config.days[day].start = start;
+            form.school_timing_config.days[day].end = end;
+        }
+    }
+};
+
+// Period Structure Logic
+// Note: computed and ref imported above at line 4
+
+const previewMode = ref('normal'); // 'normal' or 'special'
+
+const addBreak = () => {
+    form.period_structure_config.breaks.push({ name: '', start: '', end: '' });
+};
+
+const removeBreak = (index) => {
+    form.period_structure_config.breaks.splice(index, 1);
+};
+
+// Helper: Time String to Minutes
+const timeToMins = (timeStr) => {
+    if (!timeStr) return 0;
+    const [h, m] = timeStr.split(':').map(Number);
+    return h * 60 + m;
+};
+
+// Helper: Minutes to Time String (HH:MM)
+const minsToTime = (mins) => {
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+};
+
+// Advanced Schedule Algorithm
+const simulatedSchedule = computed(() => {
+    const schedule = [];
+    // Safety Optional Chaining
+    const isSpecial = previewMode.value === 'special' && form.period_structure_config.special_assembly?.active;
+    
+    // 1. Determine Base Parameters
+    let assemblyDuration = parseInt(form.period_structure_config.assembly_minutes) || 0;
+    let periodDuration = parseInt(form.period_structure_config.duration_minutes) || 40;
+    const specialConfig = form.period_structure_config.special_assembly || {};
+
+    // Determine start/end
+    let schoolStartStr = form.school_timing_config.global.start;
+    let schoolEndStr = form.school_timing_config.global.end;
+    
+    // If Special Day, use THAT day's timing if custom schedule enabled
+    if (!form.school_timing_config.same_time_all_week) {
+        const targetDay = isSpecial ? specialConfig.day : 'Monday'; 
+        if (form.school_timing_config.days[targetDay]) {
+            schoolStartStr = form.school_timing_config.days[targetDay].start;
+            schoolEndStr = form.school_timing_config.days[targetDay].end;
+        }
+    }
+
+    let currentMins = timeToMins(schoolStartStr);
+    const schoolEndMins = timeToMins(schoolEndStr);
+    
+    // Sort breaks
+    const sortedBreaks = [...(form.period_structure_config.breaks || [])]
+        .filter(b => b.start && b.end)
+        .sort((a, b) => timeToMins(a.start) - timeToMins(b.start));
+
+    let adjustedPeriodDuration = periodDuration;
+
+    // === SPECIAL "4+4 SPLIT" MODE ===
+    if (isSpecial && specialConfig?.strategy === 'reduce_duration') {
+        assemblyDuration = parseInt(specialConfig?.duration) || assemblyDuration;
+        
+        // 1. Find Main Interval (Longest Break)
+        // Find longest break to use as the "Interval"
+        let mainInterval = { duration: 0, name: 'Interval' };
+        if (sortedBreaks.length > 0) {
+            // Find max duration break
+            const maxBreak = sortedBreaks.reduce((prev, current) => {
+                const prevDur = timeToMins(prev.end) - timeToMins(prev.start);
+                const currDur = timeToMins(current.end) - timeToMins(current.start);
+                return (prevDur > currDur) ? prev : current;
+            });
+            mainInterval = {
+                duration: timeToMins(maxBreak.end) - timeToMins(maxBreak.start),
+                name: maxBreak.name
+            };
+        }
+
+        // 2. Adjust Period Duration Backwards
+        const totalMinutes = schoolEndMins - currentMins;
+        const packUpBuffer = 5; 
+        const deductions = assemblyDuration + mainInterval.duration + packUpBuffer;
+        const availableTeachingTime = totalMinutes - deductions;
+        
+        // Ensure 8 periods
+        adjustedPeriodDuration = Math.floor(availableTeachingTime / 8);
+        if (adjustedPeriodDuration < 10) adjustedPeriodDuration = 10; // Safety
+
+        // 3. Build Deterministic Sequence
+        
+        // Step A: Assembly
+        if (assemblyDuration > 0) {
+             const endA = currentMins + assemblyDuration;
+             schedule.push({
+                type: 'assembly',
+                name: 'Special Assembly',
+                start: minsToTime(currentMins),
+                end: minsToTime(endA),
+                duration: assemblyDuration
+             });
+             currentMins = endA;
+        }
+
+        // Step B: Periods 1-4
+        for (let i = 1; i <= 4; i++) {
+            const endP = currentMins + adjustedPeriodDuration;
+            schedule.push({
+                type: 'period',
+                name: `Period ${i}`,
+                start: minsToTime(currentMins),
+                end: minsToTime(endP),
+                duration: adjustedPeriodDuration
+            });
+            currentMins = endP;
+        }
+
+        // Step C: Main Interval
+        if (mainInterval.duration > 0) {
+            const endI = currentMins + mainInterval.duration;
+            schedule.push({
+                type: 'break',
+                name: mainInterval.name + ' (Shifted)',
+                start: minsToTime(currentMins),
+                end: minsToTime(endI),
+                duration: mainInterval.duration
+            });
+            currentMins = endI;
+        }
+
+        // Step D: Periods 5-8
+        for (let i = 5; i <= 8; i++) {
+            const endP = currentMins + adjustedPeriodDuration;
+            schedule.push({
+                type: 'period',
+                name: `Period ${i}`,
+                start: minsToTime(currentMins),
+                end: minsToTime(endP),
+                duration: adjustedPeriodDuration
+            });
+            currentMins = endP;
+        }
+
+        // Step E: Pack Up Buffer
+        if (schoolEndMins - currentMins > 0) {
+             schedule.push({
+                type: 'buffer',
+                name: 'Pack Up',
+                start: minsToTime(currentMins),
+                end: minsToTime(schoolEndMins),
+                duration: schoolEndMins - currentMins
+            });
+            currentMins = schoolEndMins;
+        }
+
+    } 
+    
+    // === NORMAL / DROP MODE ===
+    else {
+        // ... (Existing Logic for Normal Mode) ...
+        // Re-implementing simplified Normal Mode Loop for completeness & safety
+        
+        if (isSpecial) {
+             assemblyDuration = parseInt(specialConfig?.duration) || assemblyDuration;
+        }
+
+         // A. Add Assembly
+        if (assemblyDuration > 0) {
+            const assemblyEnd = currentMins + assemblyDuration;
+            schedule.push({
+                type: 'assembly',
+                name: isSpecial ? 'Special Assembly' : 'Morning Assembly',
+                start: minsToTime(currentMins),
+                end: minsToTime(assemblyEnd),
+                duration: assemblyDuration
+            });
+            currentMins = assemblyEnd;
+        }
+
+        let periodCount = 1;
+        let loopGuard = 0;
+        
+        while (currentMins < schoolEndMins && loopGuard < 100) {
+            loopGuard++;
+            let activeBreak = null;
+            let potentialPeriodEnd = currentMins + adjustedPeriodDuration;
+
+            // Check Break Conflicts
+            for (const brk of sortedBreaks) {
+                const brkStart = timeToMins(brk.start);
+                // 1. Current time is exactly break start
+                if (currentMins === brkStart) {
+                    activeBreak = brk;
+                    break;
+                }
+                // 2. Period overlaps break start (Strict Mode)
+                if (currentMins < brkStart && potentialPeriodEnd > brkStart) {
+                     if (brkStart - currentMins > 0) {
+                         schedule.push({
+                            type: 'buffer',
+                            name: 'Gap',
+                            start: minsToTime(currentMins),
+                            end: minsToTime(brkStart),
+                            duration: brkStart - currentMins
+                        });
+                    }
+                    currentMins = brkStart;
+                    activeBreak = brk;
+                    break;
+                }
+            }
+
+            if (activeBreak) {
+                const brkEnd = timeToMins(activeBreak.end);
+                schedule.push({
+                    type: 'break',
+                    name: activeBreak.name,
+                    start: activeBreak.start,
+                    end: activeBreak.end,
+                    duration: brkEnd - timeToMins(activeBreak.start)
+                });
+                currentMins = brkEnd;
+            } else {
+                 if (potentialPeriodEnd <= schoolEndMins + 5) {
+                     schedule.push({
+                        type: 'period',
+                        name: `Period ${periodCount++}`,
+                        start: minsToTime(currentMins),
+                        end: minsToTime(potentialPeriodEnd),
+                        duration: adjustedPeriodDuration
+                    });
+                    currentMins = potentialPeriodEnd;
+                } else {
+                    if (schoolEndMins - currentMins > 0) {
+                         schedule.push({
+                            type: 'buffer',
+                            name: 'Pack Up',
+                            start: minsToTime(currentMins),
+                            end: minsToTime(schoolEndMins),
+                            duration: schoolEndMins - currentMins
+                        });
+                    }
+                    currentMins = schoolEndMins;
+                }
+            }
+        }
+    }
+
+    return {
+        slots: schedule,
+        totalMinsCalculated: currentMins,
+        schoolEndMins: schoolEndMins,
+        diff: currentMins - schoolEndMins,
+        adjustedDuration: (isSpecial && specialConfig?.strategy === 'reduce_duration') ? adjustedPeriodDuration : null
+    };
 });
 
 // 1. Handle File Selection
@@ -188,6 +508,324 @@ const submit = () => {
                              </div>
                         </div>
                     </form>
+
+                    <!-- School Timings Section -->
+                    <div id="timings" class="mt-8 bg-white shadow-sm sm:rounded-xl overflow-hidden border border-gray-100">
+                        <div class="px-8 py-6 border-b border-gray-100 bg-gray-50/30">
+                            <h3 class="text-lg font-bold text-gray-900">School Timings</h3>
+                            <p class="text-sm text-gray-500 mt-1">Configure start and end times for the school day.</p>
+                        </div>
+                        
+                        <div class="p-8">
+                            <div class="flex items-center justify-between mb-6">
+                                <span class="text-sm font-bold text-gray-700">Same Schedule All Week</span>
+                                <button 
+                                    type="button" 
+                                    @click="toggleSameTime"
+                                    :class="form.school_timing_config.same_time_all_week ? 'bg-[#2c5f2d]' : 'bg-gray-200'"
+                                    class="relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-[#2c5f2d] focus:ring-offset-2"
+                                >
+                                    <span 
+                                        :class="form.school_timing_config.same_time_all_week ? 'translate-x-5' : 'translate-x-0'"
+                                        class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out"
+                                    ></span>
+                                </button>
+                            </div>
+
+                             <!-- Global Time Picker -->
+                            <div v-if="form.school_timing_config.same_time_all_week" class="grid grid-cols-2 gap-6 p-6 bg-gray-50 rounded-xl border border-gray-200">
+                                <div>
+                                    <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-2">Start Time</label>
+                                    <input 
+                                        type="time" 
+                                        v-model="form.school_timing_config.global.start" 
+                                        @change="syncGlobalToDays"
+                                        class="w-full rounded-lg border-gray-300 focus:border-[#2c5f2d] focus:ring-[#2c5f2d] shadow-sm text-lg font-mono font-bold text-center"
+                                    >
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-2">End Time</label>
+                                    <input 
+                                        type="time" 
+                                        v-model="form.school_timing_config.global.end" 
+                                        @change="syncGlobalToDays"
+                                        class="w-full rounded-lg border-gray-300 focus:border-[#2c5f2d] focus:ring-[#2c5f2d] shadow-sm text-lg font-mono font-bold text-center"
+                                    >
+                                </div>
+                            </div>
+
+                            <!-- Daily List -->
+                            <div v-else class="space-y-3">
+                                <div v-for="(config, day) in form.school_timing_config.days" :key="day" class="flex items-center gap-4 p-3 hover:bg-gray-50 rounded-lg transition-colors border border-transparent hover:border-gray-100">
+                                    <div class="w-32 font-bold text-gray-700">{{ day }}</div>
+                                    <input 
+                                        type="time" 
+                                        v-model="config.start"
+                                        class="rounded-lg border-gray-300 focus:border-[#2c5f2d] focus:ring-[#2c5f2d] shadow-sm font-mono text-sm"
+                                    >
+                                    <span class="text-gray-400 font-bold">-</span>
+                                    <input 
+                                        type="time" 
+                                        v-model="config.end"
+                                        class="rounded-lg border-gray-300 focus:border-[#2c5f2d] focus:ring-[#2c5f2d] shadow-sm font-mono text-sm"
+                                    >
+                                </div>
+                            </div>
+                            
+                            <!-- Save Button for Timings specifically if needed, but main form save handles all -->
+                             <div class="mt-6 pt-6 border-t border-gray-100 flex justify-end">
+                                <button type="button" @click="submit" :disabled="form.processing" class="inline-flex items-center px-6 py-2.5 bg-[#2c5f2d] border border-transparent rounded-xl font-bold text-sm text-white uppercase tracking-wide hover:bg-[#1e4420] active:bg-[#163318] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#2c5f2d] shadow-lg hover:shadow-xl transition-all disabled:opacity-50">
+                                    {{ form.processing ? 'Saving...' : 'Save Configuration' }}
+                                </button>
+                             </div>
+                        </div>
+                    </div>
+
+                    <!-- Period Structure & Preview Section -->
+                    <div class="mt-8 flex flex-col xl:flex-row gap-8">
+                        
+                        <!-- Configuration Form -->
+                        <div class="flex-1 bg-white shadow-sm sm:rounded-xl overflow-hidden border border-gray-100">
+                            <div class="px-8 py-6 border-b border-gray-100 bg-gray-50/30">
+                                <h3 class="text-lg font-bold text-gray-900">Period Structure</h3>
+                                <p class="text-sm text-gray-500 mt-1">Define how classes and breaks divide the day.</p>
+                            </div>
+                            <div class="p-8 space-y-6">
+                                
+                                <!-- Assembly & Duration Grid -->
+                                <div class="grid grid-cols-2 gap-6">
+                                    <div class="bg-yellow-50 p-4 rounded-xl border border-yellow-200">
+                                        <label class="block text-xs font-bold text-yellow-800 uppercase tracking-wide mb-2">Morning Assembly</label>
+                                        <div class="relative">
+                                            <input 
+                                                type="number" 
+                                                v-model="form.period_structure_config.assembly_minutes"
+                                                class="w-full rounded-lg border-yellow-300 focus:border-yellow-500 focus:ring-yellow-500 shadow-sm font-mono text-lg font-bold bg-white"
+                                            >
+                                            <span class="absolute right-3 top-2.5 text-xs font-bold text-yellow-600">min</span>
+                                        </div>
+                                    </div>
+                                    <div class="bg-blue-50 p-4 rounded-xl border border-blue-200">
+                                        <label class="block text-xs font-bold text-blue-800 uppercase tracking-wide mb-2">Period Duration</label>
+                                        <div class="relative">
+                                            <input 
+                                                type="number" 
+                                                v-model="form.period_structure_config.duration_minutes"
+                                                class="w-full rounded-lg border-blue-300 focus:border-blue-500 focus:ring-blue-500 shadow-sm font-mono text-lg font-bold bg-white"
+                                            >
+                                            <span class="absolute right-3 top-2.5 text-xs font-bold text-blue-600">min</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <hr class="border-gray-100" />
+
+                                <!-- Breaks -->
+                                <div>
+                                    <div class="flex justify-between items-center mb-4">
+                                        <label class="block text-sm font-bold text-gray-700">Intervals & Breaks</label>
+                                        <button @click="addBreak" type="button" class="text-xs font-bold text-[#2c5f2d] uppercase hover:underline">+ Add Break</button>
+                                    </div>
+                                    
+                                    <div class="space-y-3">
+                                        <div v-for="(brk, index) in form.period_structure_config.breaks" :key="index" class="flex items-center gap-3 p-3 bg-gray-50 rounded-xl border border-gray-200 group transition-all hover:bg-white hover:shadow-sm">
+                                            
+                                            <!-- Drag Handle (Visual) -->
+                                            <div class="text-gray-300 cursor-move">
+                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8h16M4 16h16"></path></svg>
+                                            </div>
+
+                                            <div class="flex-1">
+                                                <label class="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Name</label>
+                                                <input type="text" v-model="brk.name" placeholder="e.g. Interval" class="w-full rounded-lg border-gray-300 text-sm font-bold focus:ring-[#2c5f2d] focus:border-[#2c5f2d] bg-white">
+                                            </div>
+
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Start</label>
+                                                <input type="time" v-model="brk.start" class="rounded-lg border-gray-300 text-sm font-mono focus:ring-[#2c5f2d] focus:border-[#2c5f2d] bg-white">
+                                            </div>
+
+                                            <div class="pt-5 text-gray-400 font-bold">-</div>
+
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">End</label>
+                                                <input type="time" v-model="brk.end" class="rounded-lg border-gray-300 text-sm font-mono focus:ring-[#2c5f2d] focus:border-[#2c5f2d] bg-white">
+                                            </div>
+
+                                            <!-- Duration Badge -->
+                                            <div v-if="brk.start && brk.end" class="pt-5">
+                                                <span class="px-2 py-1 rounded bg-gray-200 text-xs font-mono font-bold text-gray-600">
+                                                    {{ Math.max(0, timeToMins(brk.end) - timeToMins(brk.start)) }}m
+                                                </span>
+                                            </div>
+
+                                            <div class="pt-5">
+                                                <button @click="removeBreak(index)" type="button" class="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors" title="Remove Break">
+                                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <p v-if="form.period_structure_config.breaks.length === 0" class="text-sm text-gray-500 italic text-center py-4 bg-gray-50 rounded-xl border border-dashed border-gray-300">
+                                            No breaks added. Creating a continuous schedule.
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <hr class="border-gray-100" />
+                                
+                                <!-- Special Assembly Config -->
+                                <div class="bg-indigo-50 border border-indigo-100 rounded-xl p-6">
+                                    <div class="flex items-center justify-between mb-4">
+                                        <div>
+                                            <h4 class="text-sm font-bold text-indigo-900">Special Assembly Day (e.g. Monday)</h4>
+                                            <p class="text-xs text-indigo-600 mt-1">Configure days with longer assemblies.</p>
+                                        </div>
+                                        
+                                        <!-- Toggle -->
+                                        <button 
+                                            type="button" 
+                                            @click="form.period_structure_config.special_assembly.active = !form.period_structure_config.special_assembly.active"
+                                            :class="form.period_structure_config.special_assembly.active ? 'bg-indigo-600' : 'bg-gray-200'"
+                                            class="relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2"
+                                        >
+                                            <span 
+                                                :class="form.period_structure_config.special_assembly.active ? 'translate-x-5' : 'translate-x-0'"
+                                                class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out"
+                                            ></span>
+                                        </button>
+                                    </div>
+
+                                    <div v-if="form.period_structure_config.special_assembly.active" class="space-y-4">
+                                        <div class="grid grid-cols-2 gap-4">
+                                            <div>
+                                                <label class="block text-xs font-bold text-indigo-800 uppercase tracking-wide mb-1">Day</label>
+                                                <select v-model="form.period_structure_config.special_assembly.day" class="w-full rounded-lg border-indigo-200 text-sm focus:ring-indigo-500 focus:border-indigo-500">
+                                                    <option v-for="day in ['Monday','Tuesday','Wednesday','Thursday','Friday']" :key="day" :value="day">{{ day }}</option>
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label class="block text-xs font-bold text-indigo-800 uppercase tracking-wide mb-1">Duration (Min)</label>
+                                                <input type="number" v-model="form.period_structure_config.special_assembly.duration" class="w-full rounded-lg border-indigo-200 text-sm font-bold focus:ring-indigo-500 focus:border-indigo-500">
+                                            </div>
+                                        </div>
+
+                                        <!-- Strategy Selection -->
+                                        <div class="space-y-2">
+                                            <label class="block text-xs font-bold text-indigo-800 uppercase tracking-wide">Adjustment Strategy</label>
+                                            
+                                            <label class="flex items-start p-3 bg-white border border-indigo-100 rounded-lg cursor-pointer hover:border-indigo-300 transition-colors">
+                                                <input type="radio" value="reduce_duration" v-model="form.period_structure_config.special_assembly.strategy" class="mt-1 text-indigo-600 focus:ring-indigo-500">
+                                                <div class="ml-3">
+                                                    <span class="block text-sm font-bold text-indigo-900">Proportional Reduction</span>
+                                                    <span class="block text-xs text-gray-500">Shrink all periods slightly (e.g. to 35m) to keep the same number of periods.</span>
+                                                </div>
+                                            </label>
+
+                                            <label class="flex items-start p-3 bg-white border border-indigo-100 rounded-lg cursor-pointer hover:border-indigo-300 transition-colors">
+                                                <input type="radio" value="drop_period" v-model="form.period_structure_config.special_assembly.strategy" class="mt-1 text-indigo-600 focus:ring-indigo-500">
+                                                <div class="ml-3">
+                                                    <span class="block text-sm font-bold text-indigo-900">Drop Last Period</span>
+                                                    <span class="block text-xs text-gray-500">Keep standard duration, but end up with fewer periods.</span>
+                                                </div>
+                                            </label>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <button type="button" @click="submit" :disabled="form.processing" class="w-full inline-flex justify-center items-center px-6 py-3 bg-[#2c5f2d] border border-transparent rounded-xl font-bold text-sm text-white uppercase tracking-wide hover:bg-[#1e4420] shadow-lg disabled:opacity-50 mt-4">
+                                    Save Structure
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Smart Preview -->
+                        <div class="xl:w-80 flex-shrink-0">
+                            <div class="bg-white shadow-sm sm:rounded-xl overflow-hidden border border-gray-100 sticky top-24">
+                                <div class="px-6 py-4 border-b border-gray-100 bg-gray-50/50">
+                                    <h3 class="font-bold text-gray-900 mb-2">Schedule Preview</h3>
+                                    
+                                    <!-- Preview Switcher -->
+                                    <div v-if="form.period_structure_config.special_assembly.active" class="flex bg-gray-200 rounded-lg p-1">
+                                        <button 
+                                            @click="previewMode = 'normal'"
+                                            class="flex-1 text-xs font-bold py-1.5 rounded-md transition-all"
+                                            :class="previewMode === 'normal' ? 'bg-white text-gray-800 shadow-sm' : 'text-gray-500 hover:text-gray-700'"
+                                        >
+                                            Normal
+                                        </button>
+                                        <button 
+                                            @click="previewMode = 'special'"
+                                            class="flex-1 text-xs font-bold py-1.5 rounded-md transition-all"
+                                            :class="previewMode === 'special' ? 'bg-white text-indigo-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'"
+                                        >
+                                            Special
+                                        </button>
+                                    </div>
+                                    <p v-else class="text-xs text-gray-500">Based on Monday's Start Time</p>
+                                </div>
+                                
+                                <div class="p-4 bg-gray-50 h-full max-h-[600px] overflow-y-auto">
+                                    
+                                    <!-- Adjustment Badge -->
+                                    <div v-if="simulatedSchedule.adjustedDuration && simulatedSchedule.adjustedDuration !== form.period_structure_config.duration_minutes" class="mb-4 bg-indigo-100 text-indigo-800 px-3 py-2 rounded-lg text-xs font-bold border border-indigo-200 text-center">
+                                        ⚡ Periods adjusted to {{ simulatedSchedule.adjustedDuration }} mins
+                                    </div>
+                                    
+                                    <div class="space-y-2 relative">
+                                        <!-- Vertical Line -->
+                                        <div class="absolute left-4 top-2 bottom-2 w-0.5 bg-gray-200"></div>
+
+                                        <div v-for="(slot, idx) in simulatedSchedule.slots" :key="idx" class="relative pl-10">
+                                            
+                                            <!-- Dot -->
+                                            <div 
+                                                class="absolute left-2.5 top-3 w-3 h-3 rounded-full border-2 border-white shadow-sm z-10"
+                                                :class="{
+                                                    'bg-yellow-400': slot.type === 'assembly',
+                                                    'bg-green-600': slot.type === 'period',
+                                                    'bg-gray-400': slot.type === 'break',
+                                                    'bg-red-400': slot.type === 'buffer',
+                                                }"
+                                            ></div>
+
+                                            <div class="p-3 rounded-lg border shadow-sm text-xs transition-colors"
+   :class="{
+       'bg-yellow-50 border-yellow-200 text-yellow-900': slot.type === 'assembly',
+       'bg-green-50 border-green-200 text-green-900': slot.type === 'period',
+       'bg-gray-50 border-gray-200 text-gray-600': slot.type === 'break',
+       'bg-red-50 border-red-200 text-red-900': slot.type === 'buffer',
+   }"
+>
+    <div class="flex justify-between items-start">
+        <span class="font-bold">{{ slot.name }}</span>
+        <span class="font-mono opacity-70">{{ slot.duration }}m</span>
+    </div>
+    <div class="mt-1 font-mono opacity-80">
+        {{ slot.start }} - {{ slot.end }}
+    </div>
+</div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Status Widget -->
+                                    <div class="mt-6 p-3 rounded-lg text-center text-xs font-bold border"
+                                        :class="{
+                                            'bg-green-50 text-green-700 border-green-200': simulatedSchedule.diff === 0,
+                                            'bg-red-50 text-red-700 border-red-200': simulatedSchedule.diff > 0,
+                                            'bg-yellow-50 text-yellow-700 border-yellow-200': simulatedSchedule.diff < 0
+                                        }"
+                                    >
+                                        <div v-if="simulatedSchedule.diff === 0">Perfect Match! ✅</div>
+                                        <div v-else-if="simulatedSchedule.diff > 0">Overruns by {{ simulatedSchedule.diff }} mins ⚠️</div>
+                                        <div v-else>Gap of {{ Math.abs(simulatedSchedule.diff) }} mins left ⏳</div>
+                                        <div class="mt-1 font-mono opacity-75">Ends at {{ minsToTime(simulatedSchedule.totalMinsCalculated) }}</div>
+                                    </div>
+
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
                 </div>
             </div>
         </div>

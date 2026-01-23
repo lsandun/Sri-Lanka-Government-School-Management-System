@@ -33,4 +33,9 @@ class Teacher extends Model
     protected $casts = [
         'subject' => 'array',
     ];
+
+    public function allocations()
+    {
+        return $this->hasMany(Allocation::class);
+    }
 }
