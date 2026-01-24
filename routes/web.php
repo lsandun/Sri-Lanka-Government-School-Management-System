@@ -80,6 +80,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/batch-assign-grade', [\App\Http\Controllers\AllocationController::class, 'batchAssignToGrade'])->name('batch-assign-grade');
         Route::post('/auto-assign-grade', [\App\Http\Controllers\AllocationController::class, 'autoAssignGrade'])->name('auto-assign-grade');
         Route::post('/clear-grade', [\App\Http\Controllers\AllocationController::class, 'clearGrade'])->name('clear-grade');
+        Route::post('/add-subject', [\App\Http\Controllers\AllocationController::class, 'addSubjectToGrade'])->name('add-subject');
         
         // Class Management
         Route::post('/class', [\App\Http\Controllers\AllocationController::class, 'storeClass'])->name('class.store');

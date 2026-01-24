@@ -198,6 +198,28 @@ const clearGrade = async () => {
     }
 };
 
+
+
+const addSubject = async () => {
+    const name = prompt("Enter Subject Name (e.g. Civics):");
+    if (!name) return;
+
+    loading.value = true;
+    try {
+        const res = await axios.post(route('allocations.add-subject'), {
+            subject_name: name,
+            grade_id: selectedGradeId.value
+        });
+        alert(res.data.message);
+        fetchMatrix(); // Refresh to show new subject
+    } catch (error) {
+        console.error("Add subject failed", error);
+        alert("Failed to add subject.");
+    } finally {
+        loading.value = false;
+    }
+};
+
 const printMatrix = () => {
     window.print();
 };
@@ -322,8 +344,15 @@ const printMatrix = () => {
                                 </th>
 
                                 <!-- Add Class Column (Sticky) -->
-                                <th class="sticky top-0 right-0 z-20 bg-gray-50 p-3 w-[100px] border-b border-gray-200 print:hidden">
-                                    <!-- Placeholder space -->
+                                <th class="sticky top-0 right-0 z-20 bg-gray-50 p-2 border-b border-gray-200 print:hidden min-w-[120px] text-center shadow-[-2px_0_5px_rgba(0,0,0,0.02)]">
+                                    <button 
+                                        @click="addSubject"
+                                        class="inline-flex items-center px-3 py-1.5 bg-green-100 text-green-700 hover:bg-green-200 border border-green-200 rounded-lg text-xs font-bold transition-colors shadow-sm whitespace-nowrap"
+                                        title="Add a missing subject to this grade"
+                                    >
+                                        <PlusIcon class="w-4 h-4 mr-1" />
+                                        Add Subject
+                                    </button>
                                 </th>
                             </tr>
                         </thead>

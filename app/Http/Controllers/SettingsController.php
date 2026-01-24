@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Setting;
+use App\Models\SystemSetting;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Illuminate\Support\Facades\Storage;
@@ -11,11 +11,8 @@ class SettingsController extends Controller
 {
     public function edit()
     {
-        // Fetch all settings as key-value pairs
-        $settings = Setting::all()->pluck('value', 'key');
-
         return Inertia::render('Settings/Edit', [
-            'settings' => $settings
+            'settings' => SystemSetting::all()->pluck('value', 'key'),
         ]);
     }
 
@@ -29,30 +26,39 @@ class SettingsController extends Controller
         ]);
 
         // Update Text Fields
-        Setting::updateOrCreate(['key' => 'school_name'], ['value' => $validated['school_name']]);
-        Setting::updateOrCreate(['key' => 'school_address'], ['value' => $request->school_address]);
-        Setting::updateOrCreate(['key' => 'school_phone'], ['value' => $request->school_phone]);
+        // Update Text Fields
+        SystemSetting::updateOrCreate(['key' => 'school_name'], ['value' => $validated['school_name']]);
+        SystemSetting::updateOrCreate(['key' => 'school_address'], ['value' => $request->school_address]);
+        SystemSetting::updateOrCreate(['key' => 'school_phone'], ['value' => $request->school_phone]);
 
         // Update Timing Config
         if ($request->has('school_timing_config')) {
-            Setting::updateOrCreate(
+            SystemSetting::updateOrCreate(
                 ['key' => 'school_timing_config'], 
-                ['value' => json_encode($request->school_timing_config)]
+                ['value' => $request->school_timing_config] // Cast handles json_encode
+            );
+        }
+
+        // Active Grades
+        if ($request->has('active_grades')) {
+            SystemSetting::updateOrCreate(
+                ['key' => 'active_grades'],
+                ['value' => $request->active_grades]
             );
         }
 
         // Update Period Structure Config
         if ($request->has('period_structure_config')) {
-            Setting::updateOrCreate(
+            SystemSetting::updateOrCreate(
                 ['key' => 'period_structure_config'], 
-                ['value' => json_encode($request->period_structure_config)]
+                ['value' => $request->period_structure_config] // Cast handles json_encode
             );
         }
 
         // Handle Logo Upload
         if ($request->hasFile('logo')) {
             // Get old logo path
-            $oldLogo = Setting::where('key', 'school_logo')->value('value');
+            $oldLogo = SystemSetting::where('key', 'school_logo')->value('value');
             if ($oldLogo) {
                 // Delete old logo file
                  $relativePath = str_replace('storage/', '', $oldLogo);
@@ -64,7 +70,7 @@ class SettingsController extends Controller
             $path = $request->file('logo')->store('settings', 'public');
             $fullPath = 'storage/' . $path;
 
-            Setting::updateOrCreate(['key' => 'school_logo'], ['value' => $fullPath]);
+            SystemSetting::updateOrCreate(['key' => 'school_logo'], ['value' => $fullPath]);
         }
 
         return redirect()->back()->with('success', 'System settings updated successfully.');

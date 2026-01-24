@@ -32,7 +32,7 @@ const form = useForm({
     school_name: getSetting('school_name') || '',
     school_address: getSetting('school_address') || '',
     school_phone: getSetting('school_phone') || '',
-    school_timing_config: getSetting('school_timing_config') ? JSON.parse(getSetting('school_timing_config')) : {
+    school_timing_config: getSetting('school_timing_config') || {
         same_time_all_week: true,
         global: { start: '07:30', end: '13:30' },
         days: {
@@ -55,7 +55,7 @@ const form = useForm({
                 strategy: 'reduce_duration'
             }
         };
-        const saved = getSetting('period_structure_config') ? JSON.parse(getSetting('period_structure_config')) : {};
+        const saved = getSetting('period_structure_config') || {};
         
         // Deep merge or at least robust merge for special_assembly
         return {
@@ -69,6 +69,7 @@ const form = useForm({
         };
     })(),
     logo: null,
+    active_grades: getSetting('active_grades') || [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], // Default all
 });
 
 // Timing Logic
@@ -489,6 +490,27 @@ const submit = () => {
                                 <textarea v-model="form.school_address" rows="3" class="w-full rounded-lg border-gray-300 focus:border-[#2c5f2d] focus:ring-[#2c5f2d] shadow-sm transition-colors" placeholder="Enter the full postal address..."></textarea>
                             </div>
 
+                        </div>
+
+                        <!-- Grade Configuration -->
+                        <div class="px-8 py-6 border-b border-gray-100 bg-gray-50/30 border-t">
+                            <h3 class="text-lg font-bold text-gray-900">School Grades</h3>
+                            <p class="text-sm text-gray-500 mt-1">Select the grades active in your school.</p>
+                        </div>
+                        <div class="p-8">
+                             <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-7 gap-4">
+                                <label v-for="grade in 13" :key="grade" class="relative flex items-center justify-center p-4 border rounded-xl cursor-pointer transition-all"
+                                    :class="form.active_grades.includes(grade) ? 'bg-green-50 border-[#2c5f2d] text-[#2c5f2d] shadow-sm' : 'bg-white border-gray-200 text-gray-500 hover:border-gray-300'"
+                                >
+                                    <input type="checkbox" :value="grade" v-model="form.active_grades" class="absolute opacity-0 w-full h-full cursor-pointer">
+                                    <span class="font-bold text-lg">Grade {{ grade }}</span>
+                                    
+                                    <!-- Check Icon -->
+                                    <div v-if="form.active_grades.includes(grade)" class="absolute top-1 right-1 text-[#2c5f2d]">
+                                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"></path></svg>
+                                    </div>
+                                </label>
+                             </div>
                         </div>
 
                         <!-- Footer -->

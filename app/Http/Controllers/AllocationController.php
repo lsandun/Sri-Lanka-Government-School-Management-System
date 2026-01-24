@@ -7,6 +7,7 @@ use App\Models\Teacher;
 use App\Models\Subject;
 use App\Models\SchoolClass;
 use App\Models\ClassSubjectTeacher;
+use App\Models\SystemSetting;
 use App\Services\BatchAssignmentService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -24,10 +25,18 @@ class AllocationController extends Controller
 
     public function getPageData(): JsonResponse
     {
+        $activeGrades = SystemSetting::where('key', 'active_grades')->value('value');
+        
+        $gradesQuery = Grade::with('classes')->orderBy('level');
+
+        if (!empty($activeGrades) && is_array($activeGrades)) {
+            $gradesQuery->whereIn('level', $activeGrades);
+        }
+
         return response()->json([
             'success' => true,
             'data' => [
-                'grades' => Grade::with('classes')->orderBy('level')->get(),
+                'grades' => $gradesQuery->get(),
                 'teachers' => Teacher::with('subjects')->orderBy('name')->get(),
                 'subjects' => Subject::orderBy('name')->get(),
             ]
@@ -104,6 +113,27 @@ class AllocationController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'All assignments for this grade have been cleared.'
+        ]);
+    }
+
+    public function addSubjectToGrade(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'subject_name' => 'required|string|max:255',
+            'grade_id' => 'required|exists:grades,id',
+        ]);
+
+        // Find or Create Subject
+        $subject = Subject::firstOrCreate(['name' => $validated['subject_name']]);
+
+        // Attach to Grade if not already attached
+        $grade = Grade::findOrFail($validated['grade_id']);
+        $grade->subjects()->syncWithoutDetaching([$subject->id]);
+
+        return response()->json([
+            'success' => true,
+            'subject' => $subject,
+            'message' => "Subject '{$subject->name}' added to Grade {$grade->level}."
         ]);
     }
 
