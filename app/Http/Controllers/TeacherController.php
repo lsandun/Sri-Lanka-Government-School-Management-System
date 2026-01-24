@@ -12,7 +12,7 @@ class TeacherController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Teacher::query();
+        $query = Teacher::query()->with('subjects'); // Eager load subjects
 
         // Status Filter
         $status = $request->input('status', 'Active');

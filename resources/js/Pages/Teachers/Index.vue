@@ -142,13 +142,17 @@ const getDesignationBadgeClass = (designation) => {
                                     >
                                         {{ teacher.designation }}
                                     </span>
-                                    <div v-if="teacher.subject && teacher.subject.length" class="mt-2 flex flex-wrap gap-1">
+                                    <div v-if="teacher.subjects && teacher.subjects.length" class="mt-2 flex flex-wrap gap-1">
                                         <span 
-                                            v-for="sub in teacher.subject" 
-                                            :key="sub"
-                                            class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-green-50 text-green-700 border border-green-100"
+                                            v-for="sub in teacher.subjects.slice(0, 3)" 
+                                            :key="sub.id"
+                                            class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium text-green-700 border border-green-100"
+                                            :style="{ backgroundColor: sub.color || '#ecfdf5' }"
                                         >
-                                            {{ sub }}
+                                            {{ sub.name }}
+                                        </span>
+                                        <span v-if="teacher.subjects.length > 3" class="text-[10px] text-gray-400 font-medium self-center">
+                                            +{{ teacher.subjects.length - 3 }} more
                                         </span>
                                     </div>
                                 </td>

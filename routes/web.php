@@ -61,9 +61,31 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/settings', [\App\Http\Controllers\SettingsController::class, 'update'])->name('settings.update');
 
     // Allocations
-    Route::get('/allocations', [\App\Http\Controllers\AllocationController::class, 'index'])->name('allocations.index');
-    Route::get('/allocations/edit', [\App\Http\Controllers\AllocationController::class, 'edit'])->name('allocations.edit');
-    Route::post('/allocations', [\App\Http\Controllers\AllocationController::class, 'store'])->name('allocations.store');
+    // Allocations
+    Route::prefix('allocations')->name('allocations.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\AllocationController::class, 'index'])->name('index');
+    
+        // API Data Endpoints
+        Route::get('/page-data', [\App\Http\Controllers\AllocationController::class, 'getPageData'])->name('page-data');
+        Route::get('/matrix', [\App\Http\Controllers\AllocationController::class, 'getMatrix'])->name('matrix');
+        Route::get('/suggest-teachers', [\App\Http\Controllers\AllocationController::class, 'suggestTeachers'])->name('suggest-teachers');
+        Route::get('/teachers-for-subject', [\App\Http\Controllers\AllocationController::class, 'getTeachersForSubject'])->name('teachers-for-subject');
+        
+        // Actions
+        Route::post('/assign', [\App\Http\Controllers\AllocationController::class, 'assignTeacher'])->name('assign');
+        Route::delete('/assignment', [\App\Http\Controllers\AllocationController::class, 'removeAssignment'])->name('assignment');
+        
+        // Batch Operations
+        Route::post('/batch-assign-classes', [\App\Http\Controllers\AllocationController::class, 'batchAssignToClasses'])->name('batch-assign-classes');
+        Route::post('/batch-assign-grade', [\App\Http\Controllers\AllocationController::class, 'batchAssignToGrade'])->name('batch-assign-grade');
+        Route::post('/auto-assign-grade', [\App\Http\Controllers\AllocationController::class, 'autoAssignGrade'])->name('auto-assign-grade');
+        Route::post('/clear-grade', [\App\Http\Controllers\AllocationController::class, 'clearGrade'])->name('clear-grade');
+        
+        // Class Management
+        Route::post('/class', [\App\Http\Controllers\AllocationController::class, 'storeClass'])->name('class.store');
+        Route::put('/class/{id}', [\App\Http\Controllers\AllocationController::class, 'updateClassName'])->name('class.update');
+        Route::delete('/class/{id}', [\App\Http\Controllers\AllocationController::class, 'deleteClass'])->name('class.delete');
+    });
 
     // Timetable
     Route::get('/timetable', [\App\Http\Controllers\TimetableController::class, 'index'])->name('timetable.index');

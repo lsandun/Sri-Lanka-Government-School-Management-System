@@ -2,157 +2,137 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Grade;
+use App\Models\Teacher;
+use App\Models\Subject;
+use App\Models\SchoolClass;
+use App\Models\ClassSubjectTeacher;
+use App\Services\BatchAssignmentService;
 use Illuminate\Http\Request;
-use Inertia\Inertia;
-use App\Models\Allocation;
+use Illuminate\Http\JsonResponse;
 
 class AllocationController extends Controller
 {
-    //
-    // List of standard subjects for the school
-    // Helper to get subjects based on grade and stream
-    private function getStandardSubjects($grade, $stream = null)
-    {
-        $grade = (int)$grade;
-
-        // Primary (1-5)
-        if ($grade >= 1 && $grade <= 5) {
-            return [
-                'Buddhism/Religion', 'Sinhala/Mother Tongue', 'Mathematics', 
-                'Environment (ERA)', 'English', 'Creative Activities'
-            ];
-        }
-
-        // Junior Secondary (6-9)
-        if ($grade >= 6 && $grade <= 9) {
-            return [
-                'Buddhism/Religion', 'Sinhala/Mother Tongue', 'Mathematics', 'Science', 'History', 
-                'English', 'Geography', 'Life Skills & Health', 'Civics', 
-                'PTS', 'Aesthetic (Art/Music/Dance)'
-            ];
-        }
-
-        // O/L (10-11)
-        if ($grade >= 10 && $grade <= 11) {
-            return [
-                'Buddhism/Religion', 'Sinhala/Mother Tongue', 'Mathematics', 'Science', 'History', 'English',
-                'Group 1 Subject (Commerce/Geo)', 
-                'Group 2 Subject (Aesthetic)', 
-                'Group 3 Subject (ICT/Health)'
-            ];
-        }
-
-        // A/L (12-13)
-        if ($grade >= 12 && $grade <= 13) {
-            // Common A/L Subjects
-            $common = ['General English', 'Common General Test', 'GIT'];
-            
-            switch ($stream) {
-                case 'Physical Science':
-                    return array_merge($common, ['Combined Mathematics', 'Physics', 'Chemistry', 'ICT']);
-                case 'Biological Science':
-                    return array_merge($common, ['Biology', 'Physics', 'Chemistry', 'Agricultural Science']);
-                case 'Commerce':
-                    return array_merge($common, ['Economics', 'Business Studies', 'Accounting', 'ICT']);
-                case 'Arts':
-                    return array_merge($common, ['Sinhala', 'Geography', 'Political Science', 'Media', 'Logic', 'History']);
-                case 'Technology':
-                    return array_merge($common, ['Engineering Tech (ET)', 'Biosystems Tech (BST)', 'Science for Tech (SFT)', 'ICT']);
-                default:
-                    return $common;
-            }
-        }
-
-        return [];
-    }
+    public function __construct(
+        private BatchAssignmentService $batchService
+    ) {}
 
     public function index()
     {
-        return Inertia::render('Allocations/Index', [
-            'grades' => array_map('strval', range(1, 13)), // 1 to 13
-            'classes' => ['A', 'B', 'C', 'D', 'E', 'F']
-        ]);
+        return inertia('Allocations/AllocationMatrix'); // Assuming Inertia/Vue
     }
 
-    public function edit(Request $request)
+    public function getPageData(): JsonResponse
     {
-        $request->validate([
-            'grade' => 'required',
-            'class_name' => 'required',
-            'stream' => 'nullable|string' // Optional, mainly for A/L
-        ]);
-
-        $grade = $request->grade;
-        $className = $request->class_name;
-        $stream = $request->stream;
-
-        // Fetch existing allocations
-        $allocations = Allocation::where('grade', $grade)
-            ->where('class_name', $className)
-            ->get()
-            ->keyBy('subject_name');
-
-        // Determine subjects based on Grade logic
-        $subjectList = $this->getStandardSubjects($grade, $stream);
-
-        // Map to structure: if already allocated, keep ID, else null
-        $subjectsData = collect($subjectList)->map(function ($subject) use ($allocations) {
-            return [
-                'subject_name' => $subject,
-                'teacher_id' => $allocations[$subject]->teacher_id ?? null,
-            ];
-        });
-
-        // If saved allocations have subjects NOT in the standard list (custom added ones), append them
-        $customAllocations = $allocations->reject(function ($alloc) use ($subjectList) {
-            return in_array($alloc->subject_name, $subjectList);
-        })->map(function ($alloc) {
-             return [
-                'subject_name' => $alloc->subject_name,
-                'teacher_id' => $alloc->teacher_id,
-            ];
-        })->values();
-
-        // Merge standard and custom
-        $finalSubjects = $subjectsData->concat($customAllocations);
-
-        // Fetch all active teachers for dropdown
-        $teachers = \App\Models\Teacher::select('id', 'full_name', 'employee_id', 'subject')
-            ->withCount('allocations')
-            ->orderBy('full_name')
-            ->get();
-
-        return Inertia::render('Allocations/Edit', [
-            'grade' => $grade,
-            'className' => $className,
-            'subjects' => $finalSubjects->values()->all(),
-            'teachers' => $teachers
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'grades' => Grade::with('classes')->orderBy('level')->get(),
+                'teachers' => Teacher::with('subjects')->orderBy('name')->get(),
+                'subjects' => Subject::orderBy('name')->get(),
+            ]
         ]);
     }
 
-    public function store(Request $request)
+    public function getMatrix(Request $request): JsonResponse
+    {
+        $matrix = $this->batchService->getAssignmentMatrix($request->grade_id);
+        return response()->json(['success' => true, 'data' => $matrix]);
+    }
+
+    public function suggestTeachers(Request $request): JsonResponse
+    {
+        $suggestions = $this->batchService->suggestTeachers($request->subject_id);
+        return response()->json(['success' => true, 'data' => $suggestions]);
+    }
+    
+    public function getTeachersForSubject(Request $request): JsonResponse
+    {
+        $teachers = Teacher::whereHas('subjects', function($q) use ($request) {
+            $q->where('subject_id', $request->subject_id);
+        })->get();
+        return response()->json(['success' => true, 'data' => $teachers]);
+    }
+
+    public function assignTeacher(Request $request): JsonResponse
+    {
+        $this->batchService->assignTeacher(
+            $request->class_id, 
+            $request->subject_id, 
+            $request->teacher_id
+        );
+        return response()->json(['success' => true]);
+    }
+
+    public function removeAssignment(Request $request): JsonResponse
+    {
+        $this->batchService->removeAssignment($request->class_id, $request->subject_id);
+        return response()->json(['success' => true]);
+    }
+
+    public function batchAssignToClasses(Request $request): JsonResponse
+    {
+        $this->batchService->batchAssignToClasses(
+            $request->teacher_id,
+            $request->subject_id,
+            $request->class_ids
+        );
+        return response()->json(['success' => true]);
+    }
+    
+    public function batchAssignToGrade(Request $request): JsonResponse
+    {
+        $this->batchService->batchAssignToGrade(
+            $request->grade_id,
+            $request->assignments // Expected format: { subject_id: teacher_id }
+        );
+        return response()->json(['success' => true]);
+    }
+    
+    public function autoAssignGrade(Request $request): JsonResponse
+    {
+        $result = $this->batchService->autoAssignGrade($request->grade_id);
+        return response()->json([
+            'success' => true, 
+            'message' => "Automatically assigned {$result['assigned']} slots."
+        ]);
+    }
+
+    public function clearGrade(Request $request): JsonResponse
+    {
+        $this->batchService->clearGradeAssignments($request->grade_id);
+        return response()->json([
+            'success' => true,
+            'message' => 'All assignments for this grade have been cleared.'
+        ]);
+    }
+
+
+    // --- Class Management ---
+
+    public function storeClass(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'grade' => 'required',
-            'class_name' => 'required',
-            'allocations' => 'required|array',
-            'allocations.*.subject_name' => 'required|string',
-            'allocations.*.teacher_id' => 'nullable|exists:teachers,id',
+            'grade_id' => 'required|exists:grades,id',
+            'name' => 'required|string|max:50',
         ]);
 
-        foreach ($validated['allocations'] as $data) {
-            Allocation::updateOrCreate(
-                [
-                    'grade' => $validated['grade'],
-                    'class_name' => $validated['class_name'],
-                    'subject_name' => $data['subject_name'],
-                ],
-                [
-                    'teacher_id' => $data['teacher_id']
-                ]
-            );
-        }
+        SchoolClass::create($validated);
+        return response()->json(['success' => true]);
+    }
 
-        return redirect()->back()->with('success', 'Allocations saved successfully.');
+    public function updateClassName(Request $request, $id): JsonResponse
+    {
+        $validated = $request->validate(['name' => 'required|string|max:50']);
+        $class = SchoolClass::findOrFail($id);
+        $class->update($validated);
+        return response()->json(['success' => true]);
+    }
+
+    public function deleteClass($id): JsonResponse
+    {
+        $class = SchoolClass::findOrFail($id);
+        $class->delete();
+        return response()->json(['success' => true]);
     }
 }
