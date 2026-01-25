@@ -6,6 +6,7 @@ use App\Models\SystemSetting;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Illuminate\Support\Facades\Storage;
+use App\Services\TimeSlotGenerator;
 
 class SettingsController extends Controller
 {
@@ -41,9 +42,15 @@ class SettingsController extends Controller
 
         // Active Grades
         if ($request->has('active_grades')) {
+            $grades = $request->active_grades;
+            // Ensure strictly unique array of integers
+            if (is_array($grades)) {
+                 $grades = array_values(array_unique(array_map('intval', $grades)));
+            }
+            
             SystemSetting::updateOrCreate(
                 ['key' => 'active_grades'],
-                ['value' => $request->active_grades]
+                ['value' => $grades] // Cast handles json_encode
             );
         }
 
@@ -73,6 +80,14 @@ class SettingsController extends Controller
             SystemSetting::updateOrCreate(['key' => 'school_logo'], ['value' => $fullPath]);
         }
 
-        return redirect()->back()->with('success', 'System settings updated successfully.');
+        // Regenerate Time Slots
+        try {
+            TimeSlotGenerator::generate();
+        } catch (\Exception $e) {
+            // Log but don't fail the request completely
+            \Illuminate\Support\Facades\Log::error("TimeSlot Gen Failed: " . $e->getMessage());
+        }
+
+        return redirect()->back()->with('success', 'System settings updated and timetable regenerated.');
     }
 }

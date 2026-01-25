@@ -69,7 +69,7 @@ const form = useForm({
         };
     })(),
     logo: null,
-    active_grades: getSetting('active_grades') || [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], // Default all
+    active_grades: (getSetting('active_grades') || [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]).map(Number), // Default all, force Int
 });
 
 // Timing Logic

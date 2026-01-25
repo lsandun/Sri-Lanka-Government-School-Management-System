@@ -26,6 +26,7 @@ class DatabaseSeeder extends Seeder
             SettingsSeeder::class,
             TeacherSeeder::class,
             AllocationSeeder::class,
+            TimetableSeeder::class,
         ]);
     }
 }

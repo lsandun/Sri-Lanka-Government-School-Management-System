@@ -80,7 +80,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/batch-assign-grade', [\App\Http\Controllers\AllocationController::class, 'batchAssignToGrade'])->name('batch-assign-grade');
         Route::post('/auto-assign-grade', [\App\Http\Controllers\AllocationController::class, 'autoAssignGrade'])->name('auto-assign-grade');
         Route::post('/clear-grade', [\App\Http\Controllers\AllocationController::class, 'clearGrade'])->name('clear-grade');
-        Route::post('/add-subject', [\App\Http\Controllers\AllocationController::class, 'addSubjectToGrade'])->name('add-subject');
+        Route::post('/add-subject', [AllocationController::class, 'addSubject'])->name('add-subject'); // Modified line
         
         // Class Management
         Route::post('/class', [\App\Http\Controllers\AllocationController::class, 'storeClass'])->name('class.store');
@@ -89,6 +89,16 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // Timetable
-    Route::get('/timetable', [\App\Http\Controllers\TimetableController::class, 'index'])->name('timetable.index');
-    Route::post('/timetable', [\App\Http\Controllers\TimetableController::class, 'store'])->name('timetable.store');
+    // Timetable Routes
+    Route::middleware(['auth'])->prefix('timetable')->name('timetable.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\TimetableController::class, 'index'])->name('index');
+        Route::get('/page-data', [\App\Http\Controllers\TimetableController::class, 'getPageData'])->name('page-data');
+        Route::get('/class', [\App\Http\Controllers\TimetableController::class, 'getTimetable'])->name('class');
+        Route::get('/check-conflicts', [\App\Http\Controllers\TimetableController::class, 'checkConflicts']);
+        
+        Route::post('/entry', [\App\Http\Controllers\TimetableController::class, 'addEntry'])->name('entry');
+        Route::delete('/entry', [\App\Http\Controllers\TimetableController::class, 'removeEntry'])->name('remove-entry');
+        Route::post('/auto-generate', [\App\Http\Controllers\TimetableController::class, 'autoGenerate'])->name('auto-generate');
+        Route::delete('/bulk-clear', [\App\Http\Controllers\TimetableController::class, 'bulkClear'])->name('bulk-clear');
+    });
 });

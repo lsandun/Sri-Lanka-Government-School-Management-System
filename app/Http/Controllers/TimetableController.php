@@ -2,14 +2,26 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\TimetableService;
+use App\Models\SchoolClass;
+use App\Models\WeekDay;
+use App\Models\TimeSlot;
+use App\Models\Grade;
 use App\Models\Allocation;
 use App\Models\TimetableEntry;
-use App\Models\SchoolSetting;
+use App\Models\SystemSetting;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
 class TimetableController extends Controller
 {
+    protected $service;
+
+    public function __construct(TimetableService $service)
+    {
+        $this->service = $service;
+    }
+
     public function index(Request $request)
     {
         $grade = $request->query('grade');
@@ -20,6 +32,11 @@ class TimetableController extends Controller
         $config = null;
 
         // Get list of available classes for the dropdown
+        // We use Allocation to find classes that have setup, or we can use SchoolClass model if we have it fully populated.
+        // Let's use Allocation as per original logic to ensure we only show active stuff, or better: 
+        // Use SchoolClass model if available. But the original logic used Allocation distinct.
+        // Let's stick to Allocation for now to match the original intent, or switch to SchoolClass/Grade if better.
+        // The original efficient query:
         $availableClasses = Allocation::select('grade', 'class')
             ->distinct()
             ->orderByRaw('CAST(grade AS UNSIGNED) ASC')
@@ -38,20 +55,38 @@ class TimetableController extends Controller
             });
 
         if ($grade && $className) {
-            $classId = "$grade-$className";
+            // Note: TimetableEntry uses integer class_id (Foreign Key). 
+            // Allocation uses 'grade' and 'class' strings. 
+            // We need to bridge this.
+            // Ideally Allocation should use class_id too.
+            // For now, let's assume we can resolve the integer ID or the system uses composite string IDs temporarily?
+            // Wait, TimetableMigration uses `foreignId('class_id')`. 
+            // We MUST find the `SchoolClass` ID for this Grade+Name.
+            
+            $schoolClass = \App\Models\SchoolClass::where('grade_id', $grade) // Assuming grade_id matches grade number? No.
+                // Grade model has 'level' = 6. 
+                // We need to look up Grade level.
+                // This is getting complicated due to mixed ID/String usage.
+                // Let's try to find the class by name and grade level.
+                 ->whereHas('grade', function($q) use ($grade) {
+                     $q->where('level', $grade);
+                 })
+                 ->where('name', $className)
+                 ->first();
 
-            $allocations = Allocation::where('grade', $grade)
-                ->where('class', $className)
-                ->with('teacher')
-                ->orderBy('subject_name')
-                ->get();
-
-            $entries = TimetableEntry::where('class_id', $classId)->get();
-
-            $settings = SchoolSetting::first();
-            // Ensure we pass default structure if null, though SettingsSeeder should provide it
-            $config = $settings ? $settings->period_structure_config : [];
+            if ($schoolClass) {
+                 $allocations = Allocation::where('grade', $grade)
+                    ->where('class', $className)
+                    ->with('teacher')
+                    ->orderBy('subject_name') // Assuming column is subject_name
+                    ->get();
+                    
+                 $entries = TimetableEntry::where('class_id', $schoolClass->id)->get();
+            }
         }
+
+        $settings = SystemSetting::where('key', 'period_structure_config')->value('value');
+        // config is json 
 
         return Inertia::render('Timetable/Manage', [
             'availableClasses' => $availableClasses,
@@ -61,55 +96,162 @@ class TimetableController extends Controller
             ],
             'allocations' => $allocations,
             'entries' => $entries,
-            'periodConfig' => $config,
+            'periodConfig' => $settings,
+            'weekDays' => WeekDay::orderBy('day_number')->get(),
+            'timeSlots' => TimeSlot::orderBy('slot_number')->get(),
         ]);
     }
 
-    public function store(Request $request)
+    public function getPageData()
     {
-        $request->validate([
-            'class_id' => 'required|string',
-            'day' => 'required|string',
-            'period_number' => 'required|integer',
-            'allocation_id' => 'nullable|exists:allocations,id',
-        ]);
-
-        if ($request->allocation_id) {
-            $allocation = Allocation::find($request->allocation_id);
-            if ($allocation && $allocation->teacher_id) {
-                // Check for Teacher Conflict
-                $conflict = TimetableEntry::where('day', $request->day)
-                    ->where('period_number', $request->period_number)
-                    ->whereHas('allocation', function ($q) use ($allocation) {
-                        $q->where('teacher_id', $allocation->teacher_id);
-                    })
-                    ->where('class_id', '!=', $request->class_id)
-                    ->first();
-
-                if ($conflict) {
-                     throw \Illuminate\Validation\ValidationException::withMessages([
-                        'allocation_id' => "Conflict: This teacher is already teaching Grade {$conflict->class_id} at this time."
-                    ]);
+        // Filter by Active Grades if set
+        // Filter by Active Grades if set
+        $setting = SystemSetting::where('key', 'active_grades')->first();
+        $activeGrades = null;
+        
+        if ($setting) {
+            $value = $setting->value;
+            // Handle double-encoding edge cases or legacy string data
+            if (is_string($value) && $value !== 'Array') {
+                $decoded = json_decode($value, true);
+                if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+                    $activeGrades = $decoded;
                 }
+            } elseif (is_array($value)) {
+                $activeGrades = $value;
             }
-
-            TimetableEntry::updateOrCreate(
-                [
-                    'class_id' => $request->class_id,
-                    'day' => $request->day,
-                    'period_number' => $request->period_number,
-                ],
-                [
-                    'allocation_id' => $request->allocation_id
-                ]
-            );
-        } else {
-            TimetableEntry::where('class_id', $request->class_id)
-                ->where('day', $request->day)
-                ->where('period_number', $request->period_number)
-                ->delete();
         }
 
-        return back();
+        $query = Grade::with(['classes' => fn($q) => $q->orderBy('name')])
+            ->orderBy('level');
+
+        if ($activeGrades && is_array($activeGrades)) {
+            // Ensure levels are integers for robust matching
+            $activeLevels = array_map('intval', $activeGrades);
+            $query->whereIn('level', $activeLevels);
+        }
+
+        $grades = $query->get()
+            ->map(function($grade) {
+                return [
+                    'id' => $grade->id,
+                    'name' => $grade->name,
+                    'classes' => $grade->classes->map(fn($c) => [
+                        'id' => $c->id,
+                        'name' => $c->name
+                    ])
+                ];
+            });
+
+        return response()->json([
+            'grades' => $grades, // Clean hierarchy
+            'weekDays' => WeekDay::where('is_working_day', true)->orderBy('day_number')->get(),
+            'timeSlots' => TimeSlot::orderBy('slot_number')->get(),
+        ]);
+    }
+
+    public function getTimetable(Request $request)
+    {
+        $request->validate(['class_id' => 'required|exists:classes,id']);
+        return response()->json(
+            $this->service->getTimetableForClass($request->class_id)
+        );
+    }
+
+    public function checkConflicts(Request $request)
+    {
+        $request->validate([
+            'class_id' => 'required|exists:classes,id',
+            'teacher_id' => 'required|exists:teachers,id',
+            'time_slot_id' => 'required|exists:time_slots,id',
+            'week_day_id' => 'required|exists:week_days,id',
+        ]);
+
+        $conflicts = $this->service->checkConflicts(
+            $request->class_id,
+            $request->teacher_id,
+            $request->time_slot_id,
+            $request->week_day_id
+        );
+
+        return response()->json([
+            'has_conflict' => !is_null($conflicts),
+            'conflict_details' => $conflicts
+        ]);
+    }
+
+    public function addEntry(Request $request)
+    {
+        $request->validate([
+            'class_id' => 'required|exists:classes,id',
+            'teacher_id' => 'required|exists:teachers,id',
+            'subject_id' => 'required|exists:subjects,id',
+            'time_slot_id' => 'required|exists:time_slots,id',
+            'week_day_id' => 'required|exists:week_days,id',
+        ]);
+
+        // CRITICAL: Check Conflicts First
+        $conflict = $this->service->checkConflicts(
+            $request->class_id,
+            $request->teacher_id,
+            $request->time_slot_id,
+            $request->week_day_id
+        );
+
+        if ($conflict) {
+            return response()->json([
+                'message' => $conflict['message'] ?? 'Scheduling conflict detected.',
+                'conflict' => $conflict
+            ], 422);
+        }
+
+        $entry = $this->service->addEntry(
+            $request->class_id,
+            $request->teacher_id,
+            $request->subject_id,
+            $request->time_slot_id,
+            $request->week_day_id
+        );
+
+        return response()->json([
+            'success' => true,
+            'entry' => $entry
+        ]);
+    }
+
+    public function removeEntry(Request $request)
+    {
+        $request->validate(['entry_id' => 'required|exists:timetable_entries,id']);
+        
+        $this->service->removeEntry($request->entry_id);
+
+        return response()->json(['success' => true]);
+    }
+
+    public function autoGenerate(Request $request)
+    {
+        $request->validate([
+            'class_id' => 'required|exists:classes,id',
+            'subject_periods' => 'nullable|array' // New Validation
+        ]);
+
+        $result = $this->service->autoGenerate(
+            $request->class_id, 
+            $request->input('subject_periods', []) // Param 2
+        );
+
+        return response()->json($result);
+    }
+
+    public function bulkClear(Request $request)
+    {
+        $request->validate([
+            'class_ids' => 'required|array',
+            'class_ids.*' => 'exists:classes,id'
+        ]);
+
+        \App\Models\TimetableEntry::whereIn('class_id', $request->class_ids)->delete();
+
+        return response()->json(['success' => true, 'message' => 'Timetables cleared for selected classes.']);
     }
 }

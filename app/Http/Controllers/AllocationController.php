@@ -25,7 +25,21 @@ class AllocationController extends Controller
 
     public function getPageData(): JsonResponse
     {
-        $activeGrades = SystemSetting::where('key', 'active_grades')->value('value');
+        $setting = SystemSetting::where('key', 'active_grades')->first();
+        $activeGrades = null;
+
+        if ($setting) {
+            $value = $setting->value;
+            // Handle double-encoding edge cases or legacy string data
+            if (is_string($value) && $value !== 'Array') {
+                $decoded = json_decode($value, true);
+                if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+                    $activeGrades = $decoded;
+                }
+            } elseif (is_array($value)) {
+                $activeGrades = $value;
+            }
+        }
         
         $gradesQuery = Grade::with('classes')->orderBy('level');
 

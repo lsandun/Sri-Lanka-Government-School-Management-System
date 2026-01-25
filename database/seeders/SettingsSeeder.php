@@ -25,6 +25,13 @@ class SettingsSeeder extends Seeder
                     'Friday' => ['start' => '07:30', 'end' => '11:30', 'active' => true], // Typical for Muslim schools or early Friday
                 ]
             ])],
+            ['key' => 'period_structure_config', 'value' => json_encode([
+                'duration_minutes' => 40,
+                'assembly_minutes' => 0,
+                'breaks' => [
+                    ['name' => 'Interval', 'start' => '10:10', 'end' => '10:30']
+                ]
+            ])],
         ];
 
         foreach ($settings as $setting) {

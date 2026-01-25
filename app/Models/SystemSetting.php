@@ -14,6 +14,6 @@ class SystemSetting extends Model
     protected $fillable = ['key', 'value'];
 
     protected $casts = [
-        'value' => 'json',
+        'value' => 'json', // Ensures JSON storage/retrieval
     ];
 }
