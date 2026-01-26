@@ -232,12 +232,34 @@ class TimetableController extends Controller
     {
         $request->validate([
             'class_id' => 'required|exists:classes,id',
-            'subject_periods' => 'nullable|array' // New Validation
+            'subject_periods' => 'nullable|array' 
         ]);
 
+        // 1. Persist User Preferences (Period Counts)
+        $periods = $request->input('subject_periods', []);
+        
+        if (!empty($periods)) {
+            // Get Grade for this class
+            $schoolClass = \App\Models\SchoolClass::with('grade')->find($request->class_id);
+            $grade = $schoolClass->grade;
+
+            foreach ($periods as $allocId => $count) {
+                // Determine Subject ID from Allocation (ClassSubjectTeacher)
+                // We trust the allocId is valid or we check it.
+                $alloc = \App\Models\ClassSubjectTeacher::find($allocId);
+                if ($alloc && $grade) {
+                    // Update Grade-Subject Pivot
+                    $grade->subjects()->syncWithoutDetaching([
+                        $alloc->subject_id => ['periods_per_week' => intval($count)]
+                    ]);
+                }
+            }
+        }
+
+        // 2. Generate
         $result = $this->service->autoGenerate(
             $request->class_id, 
-            $request->input('subject_periods', []) // Param 2
+            $periods
         );
 
         return response()->json($result);

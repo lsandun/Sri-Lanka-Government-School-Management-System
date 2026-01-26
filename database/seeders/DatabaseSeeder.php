@@ -24,8 +24,9 @@ class DatabaseSeeder extends Seeder
 
         $this->call([
             SettingsSeeder::class,
-            TeacherSeeder::class,
-            AllocationSeeder::class,
+            // TeacherSeeder::class, // Replaced by RealSchoolSeeder
+            // AllocationSeeder::class, // Replaced by RealSchoolSeeder
+            RealSchoolSeeder::class,
             TimetableSeeder::class,
         ]);
     }

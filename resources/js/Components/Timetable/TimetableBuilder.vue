@@ -59,7 +59,7 @@ watch(() => props.data.allocations, (newAllocs) => {
     if (newAllocs) {
         localAllocations.value = newAllocs.map(a => ({
             ...a,
-            periods: getRecommendedPeriods(a.subject?.name || '')
+            periods: a.saved_periods || getRecommendedPeriods(a.subject?.name || '')
         }));
     }
 }, { immediate: true });

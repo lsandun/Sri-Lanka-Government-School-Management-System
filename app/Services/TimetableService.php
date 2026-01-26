@@ -187,6 +187,16 @@ class TimetableService
             ->with(['subject', 'teacher'])
             ->get();
 
+        // Enrich with period counts from Grade settings
+        $schoolClass = \App\Models\SchoolClass::with('grade.subjects')->find($classId);
+        $gradeSubjects = $schoolClass ? $schoolClass->grade->subjects->keyBy('id') : collect();
+
+        $allocations->transform(function ($alloc) use ($gradeSubjects) {
+            $subject = $gradeSubjects->get($alloc->subject_id);
+            $alloc->saved_periods = $subject ? $subject->pivot->periods_per_week : null;
+            return $alloc;
+        });
+
         // Map entries for easy frontend lookup: entries[dayId][slotId]
         $mappedEntries = [];
         foreach ($entries as $entry) {
@@ -202,7 +212,7 @@ class TimetableService
             'days' => $days,
             'slots' => $slots,
             'timetable' => $mappedEntries,
-            'allocations' => $allocations // Add this line
+            'allocations' => $allocations // Now includes saved_periods
         ];
     }
 }
