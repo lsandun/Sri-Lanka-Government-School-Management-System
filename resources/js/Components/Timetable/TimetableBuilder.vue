@@ -171,6 +171,7 @@ import GenerationSummaryModal from './GenerationSummaryModal.vue';
 
 // State
 const showResultModal = ref(false);
+const allow_over_allocation = ref(false); // New Flag
 const lastGenResult = ref(null); // Stores full result object: { score, breakdown: [] }
 
 // Helper for Sidebar Status
@@ -228,8 +229,10 @@ const autoGenerate = async () => {
     try {
         const res = await axios.post(route('timetable.auto-generate'), { 
             class_id: props.classId,
-            subject_periods: subjectPeriods 
+            subject_periods: subjectPeriods,
+            allow_over_allocation: allow_over_allocation.value // Pass flag
         });
+
         
         console.log("Auto-Generate Response:", res.data);
 
@@ -351,6 +354,14 @@ const autoGenerate = async () => {
                         <span :class="totalPeriodsRequested > 40 ? 'text-red-600' : 'text-green-600'">
                             {{ totalPeriodsRequested }} / 40
                         </span>
+                    </div>
+
+                    <div class="flex items-center justify-between px-1 mb-2">
+                        <label class="relative inline-flex items-center cursor-pointer group">
+                            <input type="checkbox" v-model="allow_over_allocation" class="sr-only peer">
+                            <div class="w-9 h-5 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-green-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-green-600"></div>
+                            <span class="ml-2 text-xs font-bold text-gray-600 group-hover:text-green-700 transition-colors">🔓 Fill Empty Slots</span>
+                        </label>
                     </div>
 
                     <button 

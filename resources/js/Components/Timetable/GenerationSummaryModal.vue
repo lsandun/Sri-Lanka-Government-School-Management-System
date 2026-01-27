@@ -11,8 +11,6 @@ import {
 
 const props = defineProps({
     show: Boolean,
-    show: Boolean,
-    show: Boolean,
     results: Object, // { score, total_filled, breakdown: [] }
     changes: Array, // [{ subject, count }]
     preGenCounts: Object // { 'Subject_Teacher': count }
@@ -122,6 +120,10 @@ const sortedItems = computed(() => {
                               </span>
                               <span class="text-xs text-gray-400 font-medium mx-1">/</span>
                               <span class="text-sm text-gray-600 font-medium">{{ item.requested }}</span>
+                              
+                              <span v-if="item.assigned > item.requested" class="ml-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                                  +{{ item.assigned - item.requested }} Extra ⚡
+                              </span>
                           </td>
                           
                           <!-- Recent Activity Column -->
@@ -143,7 +145,15 @@ const sortedItems = computed(() => {
 
                           <!-- Status & Insight -->
                           <td class="px-3 py-4 text-sm text-gray-500">
-                              <span v-if="item.status === 'success'" class="inline-flex items-center rounded-md bg-green-50 px-2 py-1 text-xs font-medium text-green-700 ring-1 ring-inset ring-green-600/20">
+                              <div v-if="item.assigned > item.requested" class="flex flex-col items-start gap-1">
+                                    <span class="inline-flex items-center rounded-md bg-blue-50 px-2 py-1 text-xs font-bold text-blue-700 ring-1 ring-inset ring-blue-700/20">
+                                        <SparklesIcon class="w-4 h-4 mr-1" /> Bonus Class Added
+                                    </span>
+                                    <span class="text-xs text-blue-600 font-medium leading-tight">
+                                        +{{ item.assigned - item.requested }} Extra Slot{{ (item.assigned - item.requested) > 1 ? 's' : '' }}
+                                    </span>
+                              </div>
+                              <span v-else-if="item.status === 'success'" class="inline-flex items-center rounded-md bg-green-50 px-2 py-1 text-xs font-medium text-green-700 ring-1 ring-inset ring-green-600/20">
                                 <CheckCircleIcon class="w-4 h-4 mr-1" /> Fully Allocated
                               </span>
                               <div v-else class="flex flex-col items-start gap-1">

@@ -232,7 +232,8 @@ class TimetableController extends Controller
     {
         $request->validate([
             'class_id' => 'required|exists:classes,id',
-            'subject_periods' => 'nullable|array' 
+            'subject_periods' => 'nullable|array',
+            'allow_over_allocation' => 'boolean'
         ]);
 
         // 1. Persist User Preferences (Period Counts)
@@ -259,7 +260,8 @@ class TimetableController extends Controller
         // 2. Generate
         $result = $this->service->autoGenerate(
             $request->class_id, 
-            $periods
+            $periods,
+            $request->boolean('allow_over_allocation', false)
         );
 
         return response()->json($result);

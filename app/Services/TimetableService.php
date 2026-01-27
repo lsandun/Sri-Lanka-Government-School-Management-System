@@ -64,11 +64,12 @@ class TimetableService
      * Tries to fill empty slots with allocated subjects.
      * Retries up to 5 times to maximize coverage.
      */
-    public function autoGenerate(int $classId, array $subjectPeriods = [], ?int $academicYearId = null): array
+    public function autoGenerate(int $classId, array $subjectPeriods = [], bool $allowOverAllocation = false, ?int $academicYearId = null): array
     {
-        $attempts = 50; // Increased Retry Cap
-        $bestResult = null;
-        $maxAllocated = -1;
+        // --- STABILITY FIRST ---
+        set_time_limit(300); // 5 Minutes
+        ini_set('memory_limit', '512M');
+        // -----------------------
 
         // 1. Get Allocations
         $allocations = ClassSubjectTeacher::where('class_id', $classId)
@@ -80,73 +81,103 @@ class TimetableService
         }
 
         // 2. Optimization: Hardest-First Heuristic
-        // Calculate Total Needed Slots & Teacher Global Workload
         $totalNeeded = 0;
         $teacherIds = $allocations->pluck('teacher_id')->unique();
         
-        // Count existing entries for these teachers (Global Busy-ness)
         $teacherWorkloads = TimetableEntry::whereIn('teacher_id', $teacherIds)
             ->select('teacher_id', DB::raw('count(*) as total'))
             ->groupBy('teacher_id')
             ->pluck('total', 'teacher_id');
 
-        // Sort Allocations: 
-        // 1. Teachers with highest workload (Hardest to find slots)
-        // 2. Subjects with most periods (Hardest to fit)
-        // 3. Random Shuffle (To maintain variety)
         $allocations = $allocations->map(function ($alloc) use ($subjectPeriods, $teacherWorkloads, &$totalNeeded) {
             $alloc->needed = $subjectPeriods[$alloc->id] ?? 5;
             $alloc->workload = $teacherWorkloads[$alloc->teacher_id] ?? 0;
             $totalNeeded += $alloc->needed;
             return $alloc;
         })->sortByDesc(function ($alloc) {
-            // Weighted Sort Score
             return ($alloc->workload * 100) + $alloc->needed; 
         })->values();
 
-        // 3. Retry Loop
-        for ($i = 1; $i <= $attempts; $i++) {
-            DB::beginTransaction();
+        // 3. Incremental Generation (Phase 1: Strict Limits)
+        // We will try to fill the schedule in multiple passes.
+        $maxPasses = 10;
+        $finalDetails = [];
 
+        for ($i = 1; $i <= $maxPasses; $i++) {
             try {
-                // Pass the SORTED allocations to the attempt runner
+                // Determine what's already filled
+                $currentFilled = TimetableEntry::where('class_id', $classId)->count();
+                if ($currentFilled >= $totalNeeded) {
+                    break; // Done!
+                }
+
+                // Run a pass (It skips occupied slots automatically)
                 $result = $this->runGenerationAttempt($classId, $allocations, $academicYearId);
                 
-                // Success Condition: All needed slots filled
-                if ($result['allocated'] >= $totalNeeded) {
-                    DB::commit();
-                    return [
-                        'success' => true,
-                        'message' => "Successfully generated timetable (Attempt $i).",
-                        'details' => $result['details']
-                    ];
+                // If this pass added nothing, we are stuck. Stop.
+                if ($result['allocated'] === 0) {
+                    break;
                 }
-
-                // Track Best Attempt
-                if ($result['allocated'] > $maxAllocated) {
-                    $maxAllocated = $result['allocated'];
-                    $bestResult = $result; 
-                }
-
-                DB::rollBack();
 
             } catch (\Exception $e) {
-                DB::rollBack();
+                // Log error but return what we have so far
+                \Log::error("Timetable Gen Error Pass $i: " . $e->getMessage());
+                break; 
             }
         }
 
-        // 4. Fallback: Run the Best Attempt again (or just run one last time with sorted list)
-        DB::beginTransaction();
-        $finalResult = $this->runGenerationAttempt($classId, $allocations, $academicYearId);
-        DB::commit();
+        // 4. Phase 2: Gap Filling (Optional)
+        if ($allowOverAllocation) {
+            // Get all academic slots
+            $days = WeekDay::where('is_working_day', true)->orderBy('day_number')->get();
+            $slots = TimeSlot::where('is_break', false)->where('is_assembly', false)->orderBy('slot_number')->get();
+            
+            foreach ($days as $day) {
+                foreach ($slots as $slot) {
+                    // Check if occupied
+                    $exists = TimetableEntry::where('class_id', $classId)
+                        ->where('week_day_id', $day->id)
+                        ->where('time_slot_id', $slot->id)
+                        ->exists();
+                        
+                    if ($exists) continue;
+                    
+                    // Try to fill with ANY valid allocation
+                    // Shuffle to distribute extras randomly
+                    $shuffledAllocations = $allocations->shuffle();
+                    
+                    foreach ($shuffledAllocations as $alloc) {
+                        // Check conflict ONLY
+                        $conflict = $this->checkConflicts($classId, $alloc->teacher_id, $slot->id, $day->id, $academicYearId);
+                        if (!$conflict) {
+                             TimetableEntry::create([
+                                'class_id' => $classId,
+                                'subject_id' => $alloc->subject_id,
+                                'teacher_id' => $alloc->teacher_id,
+                                'time_slot_id' => $slot->id,
+                                'week_day_id' => $day->id,
+                                'academic_year_id' => $academicYearId
+                            ]);
+                            break; // Slot filled, move to next
+                        }
+                    }
+                }
+            }
+        }
 
-        // 5. Generate Status Report
+        // 5. Generate Final Report (Based on actual DB state)
         $report = [];
         $totalAllocated = 0;
         
+        // Re-query to get exact final counts
+        $finalCounts = TimetableEntry::where('class_id', $classId)
+            ->select('subject_id', DB::raw('count(*) as total'))
+            ->groupBy('subject_id')
+            ->pluck('total', 'subject_id');
+
         foreach ($allocations as $alloc) {
             $requested = $alloc->needed;
-            $assigned = $finalResult['details'][$alloc->id] ?? 0;
+            $assigned = $finalCounts[$alloc->subject_id] ?? 0;
             $totalAllocated += $assigned;
             $missing = $requested - $assigned;
             
@@ -156,11 +187,7 @@ class TimetableService
             if ($assigned < $requested) {
                 $status = 'partial';
                 
-                // Determine Reason
-                // Check if teacher hits weekly limit (e.g. 40)
-                // We need to re-query the teacher total load including THIS generation
                  $currentTeacherLoad = TimetableEntry::where('teacher_id', $alloc->teacher_id)->count();
-                 // Assuming 40 is max (8 periods * 5 days)
                  if ($currentTeacherLoad >= 40) {
                      $reason = "Teacher reached max capacity (40/40).";
                  } else {
@@ -178,16 +205,26 @@ class TimetableService
             ];
         }
 
-        $totalReq = collect($report)->sum('requested');
-        $totalAssigned = collect($report)->sum('assigned');
-        $percent = $totalReq > 0 ? round(($totalAssigned / $totalReq) * 100) : 100;
+        // 1. Calculate Totals from the Breakdown (The Source of Truth)
+        $totalRequested = collect($report)->sum('requested');
+        $totalAssignedStrict = collect($report)->sum('assigned'); // Only count what appears in the breakdown
 
+        // 2. Calculate Percentage
+        $score = ($totalRequested > 0) ? round(($totalAssignedStrict / $totalRequested) * 100) : 0;
+
+        // 3. Determine Final Status (Force 'warning' if any item has missing slots)
+        $hasMissingSlots = collect($report)->contains(function ($item) {
+            return $item['assigned'] < $item['requested'];
+        });
+
+        // 4. Return the Response
         return [
-            'success' => true, 
+            'success' => true,
             'results' => [
-                'score' => $percent,
-                'total_filled' => $totalAssigned,
-                'total_slots' => 40,
+                'score' => $score, // Now this will be 97% or 98%, never 100% if a slot is missing
+                'total_filled' => $totalAssignedStrict,
+                'total_slots' => $totalRequested,
+                'status' => $hasMissingSlots ? 'warning' : 'success', // Explicit status flag
                 'breakdown' => $report
             ]
         ];
@@ -202,7 +239,11 @@ class TimetableService
         
         // Get Available Grid
         $days = WeekDay::where('is_working_day', true)->orderBy('day_number')->get();
-        $slots = TimeSlot::where('is_break', false)->orderBy('slot_number')->get();
+        // Strict Filter: Academic Slots Only
+        $slots = TimeSlot::where('is_break', false)
+            ->where('is_assembly', false)
+            ->orderBy('slot_number')
+            ->get();
 
         // Shuffle Grid Positions (The Random Factor)
         $gridPositions = [];
@@ -213,10 +254,17 @@ class TimetableService
         }
         shuffle($gridPositions); 
 
-        // Counts Map
+        // 1. Initialize Real-Time Slot Tracking from DB
+        // We must know what is ALREADY assigned to respect limits across multiple passes
+        $existingEntries = TimetableEntry::where('class_id', $classId)->get();
+        
         $placementCounts = []; 
         foreach ($allocations as $alloc) {
-            $placementCounts[$alloc->id] = 0;
+            // Count how many slots this specific Subject+Teacher pair already has
+            $currentCount = $existingEntries->where('subject_id', $alloc->subject_id)
+                                            ->where('teacher_id', $alloc->teacher_id)
+                                            ->count();
+            $placementCounts[$alloc->id] = $currentCount;
         }
 
         foreach ($gridPositions as $pos) {
