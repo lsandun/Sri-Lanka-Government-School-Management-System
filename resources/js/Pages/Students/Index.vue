@@ -1,7 +1,9 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, Link, router, useForm } from '@inertiajs/vue3'; // Added useForm
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { ref, watch, computed } from 'vue';
+
+const isAdmin = computed(() => usePage().props.auth?.user?.role === 'admin');
 
 const props = defineProps({
     students: Object,
@@ -155,9 +157,9 @@ const exportPdf = (type) => {
                 </div>
                 <div v-if="showExportDropdown" @click="showExportDropdown = false" class="fixed inset-0 z-40"></div>
 
-                <!-- Add Button (Only for Active) -->
+                <!-- Add Button (Admin + Active Only) -->
                 <Link
-                    v-if="form.status === 'Active'"
+                    v-if="form.status === 'Active' && isAdmin"
                     :href="route('students.create')"
                     class="inline-flex items-center px-5 py-2.5 bg-[#2c5f2d] border border-transparent rounded-xl font-bold text-sm text-white uppercase tracking-wide hover:bg-[#1e4420] active:bg-[#163318] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#2c5f2d] shadow-lg hover:shadow-xl transition-all duration-200 transform hover:-translate-y-0.5"
                 >
@@ -198,7 +200,7 @@ const exportPdf = (type) => {
                                 <span class="text-sm font-bold text-gray-900 bg-gray-100 px-2 py-1 rounded-md">{{ student.index_number }}</span>
                             </td>
                             <td class="px-6 py-4 whitespace-nowrap">
-                                <div class="text-sm font-medium text-gray-900">{{ student.full_name }}</div>
+                                <Link :href="route('students.show', student.id)" class="text-sm font-bold text-gray-900 hover:text-[#2c5f2d] transition-colors">{{ student.full_name }}</Link>
                                 <div class="text-xs text-gray-500">{{ student.email }}</div>
                                 <!-- Leaving Info -->
                                 <div v-if="student.status === 'Left'" class="text-xs text-red-500 mt-1">
@@ -212,9 +214,14 @@ const exportPdf = (type) => {
                             </td>
                             <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                                 <div class="flex items-center justify-end">
-                                    <!-- Mark as Left (Only for Active) -->
+                                    <!-- View -->
+                                    <Link :href="route('students.show', student.id)" class="text-[#2c5f2d] hover:text-green-800 mr-2 p-2 rounded-full hover:bg-green-50 transition-colors" title="View Details">
+                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                                    </Link>
+
+                                    <!-- Mark as Left (Admin + Active Only) -->
                                     <button
-                                        v-if="student.status === 'Active'"
+                                        v-if="student.status === 'Active' && isAdmin"
                                         @click="openLeaverModal(student)"
                                         class="text-amber-500 hover:text-amber-700 mr-3 transition-colors duration-200 p-2 rounded-full hover:bg-amber-50"
                                         title="Mark as School Leaver"
@@ -223,6 +230,7 @@ const exportPdf = (type) => {
                                     </button>
 
                                     <Link
+                                        v-if="isAdmin"
                                         :href="route('students.edit', student.id)"
                                         class="text-indigo-600 hover:text-indigo-900 mr-3 transition-colors duration-200 p-2 rounded-full hover:bg-indigo-50"
                                         title="Edit Student"
@@ -230,8 +238,9 @@ const exportPdf = (type) => {
                                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
                                     </Link>
                                     
-                                    <!-- Delete (Warning icon for Active, Trash for Past) -->
+                                    <!-- Delete (Admin only) -->
                                     <button
+                                        v-if="isAdmin"
                                         @click="deleteStudent(student.id)"
                                         class="text-red-400 hover:text-red-600 transition-colors duration-200 p-2 rounded-full hover:bg-red-50"
                                         title="Delete Student"

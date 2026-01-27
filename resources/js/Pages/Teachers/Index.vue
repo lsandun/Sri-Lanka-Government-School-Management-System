@@ -1,8 +1,10 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, Link, router } from '@inertiajs/vue3';
-import { ref, watch } from 'vue';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { ref, watch, computed } from 'vue';
 import { debounce } from 'lodash';
+
+const isAdmin = computed(() => usePage().props.auth?.user?.role === 'admin');
 
 const props = defineProps({
     teachers: Object,
@@ -86,6 +88,7 @@ const getDesignationBadgeClass = (designation) => {
                     </a>
 
                     <Link
+                        v-if="isAdmin"
                         :href="route('teachers.create')"
                         class="inline-flex items-center px-5 py-2.5 bg-[#2c5f2d] border border-transparent rounded-xl font-bold text-sm text-white uppercase tracking-wide hover:bg-[#1e4420] active:bg-[#163318] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#2c5f2d] shadow-lg hover:shadow-xl transition-all duration-200 transform hover:-translate-y-0.5"
                     >
@@ -126,7 +129,7 @@ const getDesignationBadgeClass = (designation) => {
                                             <div class="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-white bg-green-500"></div>
                                         </div>
                                         <div class="ml-4">
-                                            <div class="text-sm font-bold text-gray-900">{{ teacher.full_name }}</div>
+                                            <Link :href="route('teachers.show', teacher.id)" class="text-sm font-bold text-gray-900 hover:text-[#2c5f2d] transition-colors">{{ teacher.full_name }}</Link>
                                             <div class="text-xs text-gray-400 font-mono mt-0.5">{{ teacher.nic }}</div>
                                         </div>
                                     </div>
@@ -168,14 +171,23 @@ const getDesignationBadgeClass = (designation) => {
                                 </td>
                                 <td class="px-6 py-5 whitespace-nowrap text-right text-sm font-medium">
                                     <div class="flex items-center justify-end space-x-2">
-                                        <Link 
+                                        <Link
+                                            :href="route('teachers.show', teacher.id)"
+                                            class="text-gray-400 hover:text-[#2c5f2d] p-2 rounded-full hover:bg-green-50 transition-colors"
+                                            title="View Profile"
+                                        >
+                                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                                        </Link>
+                                        <Link
+                                            v-if="isAdmin"
                                             :href="route('teachers.edit', teacher.id)"
                                             class="text-gray-400 hover:text-[#2c5f2d] p-2 rounded-full hover:bg-green-50 transition-colors"
                                             title="Edit Details"
                                         >
                                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
                                         </Link>
-                                        <button 
+                                        <button
+                                            v-if="isAdmin"
                                             @click="deleteTeacher(teacher.id)"
                                             class="text-gray-400 hover:text-red-600 p-2 rounded-full hover:bg-red-50 transition-colors"
                                             title="Remove Teacher"

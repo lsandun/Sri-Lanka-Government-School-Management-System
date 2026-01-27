@@ -33,6 +33,30 @@ class TeacherController extends Controller
         ]);
     }
 
+    public function show(Teacher $teacher)
+    {
+        $teacher->load('subjects');
+
+        // Get allocations for this teacher
+        $allocations = \App\Models\ClassSubjectTeacher::where('teacher_id', $teacher->id)
+            ->with(['subject', 'schoolClass.grade'])
+            ->get()
+            ->map(fn($a) => [
+                'subject' => $a->subject->name ?? '-',
+                'class' => $a->schoolClass->name ?? '-',
+                'grade' => $a->schoolClass->grade->name ?? '-',
+            ]);
+
+        // Calculate workload
+        $timetableCount = \App\Models\TimetableEntry::where('teacher_id', $teacher->id)->count();
+
+        return Inertia::render('Teachers/Show', [
+            'teacher' => $teacher,
+            'allocations' => $allocations,
+            'weeklyPeriods' => $timetableCount,
+        ]);
+    }
+
     public function create()
     {
         // 1. Fetch distict existing values

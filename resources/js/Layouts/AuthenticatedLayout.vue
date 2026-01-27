@@ -1,22 +1,38 @@
 <script setup>
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
-import { HomeIcon, UserGroupIcon, AcademicCapIcon, Cog6ToothIcon, BriefcaseIcon, CalendarIcon } from '@heroicons/vue/24/outline';
+import { HomeIcon, UserGroupIcon, AcademicCapIcon, Cog6ToothIcon, BriefcaseIcon, CalendarIcon, ClipboardDocumentListIcon, CloudArrowDownIcon, DocumentChartBarIcon } from '@heroicons/vue/24/outline';
 
 const showingNavigationDropdown = ref(false);
 const showingUserDropdown = ref(false);
 const user = usePage().props.auth?.user || { name: 'Principal' };
+const isAdmin = computed(() => user?.role === 'admin');
 
-const navItems = [
-    { name: 'Dashboard', route: 'dashboard', icon: HomeIcon },
-    { name: 'Students', route: 'students.index', icon: UserGroupIcon },
-    { name: 'Teachers', route: 'teachers.index', icon: AcademicCapIcon },
-    { name: 'Workload / Allocations', route: 'allocations.index', icon: BriefcaseIcon },
-    { name: 'Timetable', route: 'timetable.index', icon: CalendarIcon },
-    { name: 'Settings', route: 'settings.edit', icon: Cog6ToothIcon },
-];
+const navItems = computed(() => {
+    const items = [
+        { name: 'Dashboard', route: 'dashboard', icon: HomeIcon },
+        { name: 'Students', route: 'students.index', icon: UserGroupIcon },
+        { name: 'Teachers', route: 'teachers.index', icon: AcademicCapIcon },
+        { name: 'Exams & Results', route: 'exams.index', icon: DocumentChartBarIcon },
+        { name: 'Workload / Allocations', route: 'allocations.index', icon: BriefcaseIcon },
+        { name: 'Timetable', route: 'timetable.index', icon: CalendarIcon },
+    ];
+
+    // Admin-only items
+    if (isAdmin.value) {
+        items.push(
+            { name: 'Academic Year', route: 'academic-years.index', icon: ClipboardDocumentListIcon },
+            { name: 'Google Sheets', route: 'google-sheets.index', icon: CloudArrowDownIcon },
+            { name: 'Settings', route: 'settings.edit', icon: Cog6ToothIcon },
+        );
+    }
+
+    return items;
+});
 
 const schoolName = usePage().props.app_settings?.school_name || 'School Admin';
+
+const flash = computed(() => usePage().props.flash);
 </script>
 
 <template>
@@ -120,6 +136,14 @@ const schoolName = usePage().props.app_settings?.school_name || 'School Admin';
                     </div>
                 </div>
             </header>
+
+            <!-- Flash Messages -->
+            <div v-if="flash?.success" class="mx-8 mt-4 p-4 bg-green-50 border border-green-200 rounded-xl text-sm font-medium text-green-800">
+                {{ flash.success }}
+            </div>
+            <div v-if="flash?.error" class="mx-8 mt-4 p-4 bg-red-50 border border-red-200 rounded-xl text-sm font-medium text-red-800">
+                {{ flash.error }}
+            </div>
 
             <!-- Page Content -->
             <main class="flex-1 overflow-x-hidden overflow-y-auto bg-slate-50 p-8">
