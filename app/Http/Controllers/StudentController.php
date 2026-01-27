@@ -92,6 +92,13 @@ class StudentController extends Controller
         return $pdf->download('student-report-' . $type . '.pdf');
     }
 
+    public function show(Student $student)
+    {
+        return Inertia::render('Students/Show', [
+            'student' => $student,
+        ]);
+    }
+
     public function create()
     {
         return Inertia::render('Students/Create');

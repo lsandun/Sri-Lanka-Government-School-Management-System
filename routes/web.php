@@ -1,6 +1,16 @@
 <?php
 
 use App\Http\Controllers\StudentController;
+use App\Http\Controllers\TeacherController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\ExamController;
+use App\Http\Controllers\AcademicYearController;
+use App\Http\Controllers\GoogleSheetController;
+use App\Http\Controllers\BackupController;
+use App\Http\Controllers\AllocationController;
+use App\Http\Controllers\TimetableController;
+use App\Http\Controllers\PrintController;
+use App\Http\Controllers\SettingsController;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
@@ -34,9 +44,8 @@ Route::middleware('guest')->group(function () {
 });
 
 Route::middleware(['auth'])->group(function () {
-    Route::get('/dashboard', function () {
-        return Inertia::render('Dashboard');
-    })->name('dashboard');
+    // Dashboard
+    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
     Route::post('/logout', function (Request $request) {
         Auth::logout();
@@ -45,61 +54,115 @@ Route::middleware(['auth'])->group(function () {
         return redirect('/');
     })->name('logout');
 
-    // PDF Export Route (Must be before resource route to avoid ID conflict)
+    // ============ STUDENTS ============
+    Route::get('/students', [StudentController::class, 'index'])->name('students.index');
     Route::get('/students/export-pdf', [StudentController::class, 'exportPdf'])->name('students.pdf');
 
-    // resource route for students
-    Route::patch('/students/{student}/leave', [StudentController::class, 'markAsLeft'])->name('students.leave');
-    Route::resource('students', StudentController::class);
-    
-    // Teachers
-    Route::get('/teachers/export-pdf', [\App\Http\Controllers\TeacherController::class, 'exportPdf'])->name('teachers.pdf');
-    Route::resource('teachers', \App\Http\Controllers\TeacherController::class);
-
-    // Settings Routes
-    Route::get('/settings', [\App\Http\Controllers\SettingsController::class, 'edit'])->name('settings.edit');
-    Route::post('/settings', [\App\Http\Controllers\SettingsController::class, 'update'])->name('settings.update');
-
-    // Allocations
-    // Allocations
-    Route::prefix('allocations')->name('allocations.')->group(function () {
-        Route::get('/', [\App\Http\Controllers\AllocationController::class, 'index'])->name('index');
-    
-        // API Data Endpoints
-        Route::get('/page-data', [\App\Http\Controllers\AllocationController::class, 'getPageData'])->name('page-data');
-        Route::get('/matrix', [\App\Http\Controllers\AllocationController::class, 'getMatrix'])->name('matrix');
-        Route::get('/suggest-teachers', [\App\Http\Controllers\AllocationController::class, 'suggestTeachers'])->name('suggest-teachers');
-        Route::get('/teachers-for-subject', [\App\Http\Controllers\AllocationController::class, 'getTeachersForSubject'])->name('teachers-for-subject');
-        
-        // Actions
-        Route::post('/assign', [\App\Http\Controllers\AllocationController::class, 'assignTeacher'])->name('assign');
-        Route::delete('/assignment', [\App\Http\Controllers\AllocationController::class, 'removeAssignment'])->name('assignment');
-        
-        // Batch Operations
-        Route::post('/batch-assign-classes', [\App\Http\Controllers\AllocationController::class, 'batchAssignToClasses'])->name('batch-assign-classes');
-        Route::post('/batch-assign-grade', [\App\Http\Controllers\AllocationController::class, 'batchAssignToGrade'])->name('batch-assign-grade');
-        Route::post('/auto-assign-grade', [\App\Http\Controllers\AllocationController::class, 'autoAssignGrade'])->name('auto-assign-grade');
-        Route::post('/clear-grade', [\App\Http\Controllers\AllocationController::class, 'clearGrade'])->name('clear-grade');
-        Route::post('/add-subject', [AllocationController::class, 'addSubject'])->name('add-subject'); // Modified line
-        
-        // Class Management
-        Route::post('/class', [\App\Http\Controllers\AllocationController::class, 'storeClass'])->name('class.store');
-        Route::put('/class/{id}', [\App\Http\Controllers\AllocationController::class, 'updateClassName'])->name('class.update');
-        Route::delete('/class/{id}', [\App\Http\Controllers\AllocationController::class, 'deleteClass'])->name('class.delete');
+    // Admin write routes (must be before {student} wildcard)
+    Route::middleware('admin')->group(function () {
+        Route::get('/students/create', [StudentController::class, 'create'])->name('students.create');
+        Route::post('/students', [StudentController::class, 'store'])->name('students.store');
+        Route::get('/students/{student}/edit', [StudentController::class, 'edit'])->name('students.edit');
+        Route::patch('/students/{student}', [StudentController::class, 'update'])->name('students.update');
+        Route::delete('/students/{student}', [StudentController::class, 'destroy'])->name('students.destroy');
+        Route::patch('/students/{student}/leave', [StudentController::class, 'markAsLeft'])->name('students.leave');
     });
 
-    // Timetable
-    // Timetable Routes
+    // Show route (both admin & assistant) - must be after /create
+    Route::get('/students/{student}', [StudentController::class, 'show'])->name('students.show');
+
+    // ============ TEACHERS ============
+    Route::get('/teachers', [TeacherController::class, 'index'])->name('teachers.index');
+    Route::get('/teachers/export-pdf', [TeacherController::class, 'exportPdf'])->name('teachers.pdf');
+
+    Route::middleware('admin')->group(function () {
+        Route::get('/teachers/create', [TeacherController::class, 'create'])->name('teachers.create');
+        Route::post('/teachers', [TeacherController::class, 'store'])->name('teachers.store');
+        Route::get('/teachers/{teacher}/edit', [TeacherController::class, 'edit'])->name('teachers.edit');
+        Route::patch('/teachers/{teacher}', [TeacherController::class, 'update'])->name('teachers.update');
+        Route::delete('/teachers/{teacher}', [TeacherController::class, 'destroy'])->name('teachers.destroy');
+    });
+
+    Route::get('/teachers/{teacher}', [TeacherController::class, 'show'])->name('teachers.show');
+
+    // ============ EXAMS & RESULTS ============
+    Route::get('/exams', [ExamController::class, 'index'])->name('exams.index');
+
+    Route::middleware('admin')->group(function () {
+        Route::get('/exams/create', [ExamController::class, 'create'])->name('exams.create');
+        Route::post('/exams', [ExamController::class, 'store'])->name('exams.store');
+        Route::get('/exams/{exam}/enter-results', [ExamController::class, 'enterResults'])->name('exams.enter-results');
+        Route::post('/exams/{exam}/results', [ExamController::class, 'addResults'])->name('exams.add-results');
+        Route::delete('/exams/{exam}', [ExamController::class, 'destroy'])->name('exams.destroy');
+    });
+
+    Route::get('/exams/{exam}', [ExamController::class, 'show'])->name('exams.show');
+
+    // ============ ACADEMIC YEAR (Admin Only) ============
+    Route::middleware('admin')->prefix('academic-years')->name('academic-years.')->group(function () {
+        Route::get('/', [AcademicYearController::class, 'index'])->name('index');
+        Route::post('/', [AcademicYearController::class, 'store'])->name('store');
+        Route::post('/{academicYear}/set-active', [AcademicYearController::class, 'setActive'])->name('set-active');
+        Route::patch('/{academicYear}/term', [AcademicYearController::class, 'updateTerm'])->name('update-term');
+        Route::delete('/{academicYear}', [AcademicYearController::class, 'destroy'])->name('destroy');
+    });
+
+    // ============ GOOGLE SHEETS ============
+    Route::middleware('admin')->prefix('google-sheets')->name('google-sheets.')->group(function () {
+        Route::get('/', [GoogleSheetController::class, 'index'])->name('index');
+        Route::post('/', [GoogleSheetController::class, 'store'])->name('store');
+        Route::post('/{config}/sync', [GoogleSheetController::class, 'sync'])->name('sync');
+        Route::get('/{config}/preview', [GoogleSheetController::class, 'preview'])->name('preview');
+        Route::delete('/{config}', [GoogleSheetController::class, 'destroy'])->name('destroy');
+    });
+
+    // ============ BACKUP (Admin Only) ============
+    Route::middleware('admin')->group(function () {
+        Route::get('/backup/download', [BackupController::class, 'download'])->name('backup.download');
+        Route::post('/backup/restore', [BackupController::class, 'restore'])->name('backup.restore');
+    });
+
+    // ============ SETTINGS (Admin Only) ============
+    Route::middleware('admin')->group(function () {
+        Route::get('/settings', [SettingsController::class, 'edit'])->name('settings.edit');
+        Route::post('/settings', [SettingsController::class, 'update'])->name('settings.update');
+    });
+
+    // ============ ALLOCATIONS ============
+    Route::prefix('allocations')->name('allocations.')->group(function () {
+        Route::get('/', [AllocationController::class, 'index'])->name('index');
+        Route::get('/page-data', [AllocationController::class, 'getPageData'])->name('page-data');
+        Route::get('/matrix', [AllocationController::class, 'getMatrix'])->name('matrix');
+        Route::get('/suggest-teachers', [AllocationController::class, 'suggestTeachers'])->name('suggest-teachers');
+        Route::get('/teachers-for-subject', [AllocationController::class, 'getTeachersForSubject'])->name('teachers-for-subject');
+
+        Route::middleware('admin')->group(function () {
+            Route::post('/assign', [AllocationController::class, 'assignTeacher'])->name('assign');
+            Route::delete('/assignment', [AllocationController::class, 'removeAssignment'])->name('assignment');
+            Route::post('/batch-assign-classes', [AllocationController::class, 'batchAssignToClasses'])->name('batch-assign-classes');
+            Route::post('/batch-assign-grade', [AllocationController::class, 'batchAssignToGrade'])->name('batch-assign-grade');
+            Route::post('/auto-assign-grade', [AllocationController::class, 'autoAssignGrade'])->name('auto-assign-grade');
+            Route::post('/clear-grade', [AllocationController::class, 'clearGrade'])->name('clear-grade');
+            Route::post('/add-subject', [AllocationController::class, 'addSubject'])->name('add-subject');
+            Route::post('/class', [AllocationController::class, 'storeClass'])->name('class.store');
+            Route::put('/class/{id}', [AllocationController::class, 'updateClassName'])->name('class.update');
+            Route::delete('/class/{id}', [AllocationController::class, 'deleteClass'])->name('class.delete');
+        });
+    });
+
+    // ============ TIMETABLE ============
     Route::middleware(['auth'])->prefix('timetable')->name('timetable.')->group(function () {
-        Route::get('/', [\App\Http\Controllers\TimetableController::class, 'index'])->name('index');
-        Route::get('/page-data', [\App\Http\Controllers\TimetableController::class, 'getPageData'])->name('page-data');
-        Route::get('/class', [\App\Http\Controllers\TimetableController::class, 'getTimetable'])->name('class');
-        Route::get('/check-conflicts', [\App\Http\Controllers\TimetableController::class, 'checkConflicts']);
-        
-        Route::post('/entry', [\App\Http\Controllers\TimetableController::class, 'addEntry'])->name('entry');
-        Route::delete('/entry', [\App\Http\Controllers\TimetableController::class, 'removeEntry'])->name('remove-entry');
-        Route::post('/auto-generate', [\App\Http\Controllers\TimetableController::class, 'autoGenerate'])->name('auto-generate');
-        Route::get('/print-view', [\App\Http\Controllers\PrintController::class, 'printView'])->name('print-view');
-        Route::delete('/bulk-clear', [\App\Http\Controllers\TimetableController::class, 'bulkClear'])->name('bulk-clear');
+        Route::get('/', [TimetableController::class, 'index'])->name('index');
+        Route::get('/page-data', [TimetableController::class, 'getPageData'])->name('page-data');
+        Route::get('/class', [TimetableController::class, 'getTimetable'])->name('class');
+        Route::get('/check-conflicts', [TimetableController::class, 'checkConflicts']);
+        Route::get('/print-view', [PrintController::class, 'printView'])->name('print-view');
+
+        Route::middleware('admin')->group(function () {
+            Route::post('/entry', [TimetableController::class, 'addEntry'])->name('entry');
+            Route::delete('/entry', [TimetableController::class, 'removeEntry'])->name('remove-entry');
+            Route::post('/auto-generate', [TimetableController::class, 'autoGenerate'])->name('auto-generate');
+            Route::delete('/bulk-clear', [TimetableController::class, 'bulkClear'])->name('bulk-clear');
+        });
     });
 });
