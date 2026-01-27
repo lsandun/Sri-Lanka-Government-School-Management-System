@@ -10,17 +10,14 @@ use App\Models\Grade;
 use App\Models\SchoolClass;
 use App\Models\Allocation;
 use App\Models\ClassSubjectTeacher;
+use App\Models\Student;
 use Carbon\Carbon;
-use Illuminate\Support\Str;
 
 class RealSchoolSeeder extends Seeder
 {
     public function run(): void
     {
         try {
-            // 1. Cleanup (Order matters!)
-            // \Illuminate\Support\Facades\Schema::disableForeignKeyConstraints();
-            
             DB::table('timetable_entries')->delete();
             DB::table('class_subject_teachers')->delete();
             DB::table('allocations')->delete();
@@ -30,100 +27,106 @@ class RealSchoolSeeder extends Seeder
             DB::table('grades')->delete();
             DB::table('teachers')->delete();
             DB::table('subjects')->delete();
-            
-            // \Illuminate\Support\Facades\Schema::enableForeignKeyConstraints();
+            DB::table('students')->delete();
 
-            echo "Grades remaining: " . DB::table('grades')->count() . PHP_EOL;
-
-            // 2. Create Grades (6-13)
+            // 1. Create Grades (6-13)
             $grades = [];
             for ($i = 6; $i <= 13; $i++) {
-                echo "Creating Grade $i..." . PHP_EOL;
                 $grades[$i] = Grade::firstOrCreate(
                     ['level' => $i],
                     ['name' => "Grade $i"]
                 );
             }
 
-            // 3. Create Subjects
+            // 2. Create ALL Sri Lankan Subjects with basket categories
             $subjects = $this->createSubjects();
 
-            // 4. Create Teachers
+            // 3. Create Teachers
             $teachers = $this->createTeachers($subjects);
 
-            // 5. Structure & Curriculum & Allocations
-            // Loop Grades 6-11 (O/L)
+            // 4. Create Students
+            $this->createStudents($grades);
+
+            // 5. O/L Curriculum (Grades 6-11)
             for ($g = 6; $g <= 11; $g++) {
                 $grade = $grades[$g];
-                
-                // Create Classes A, B, C
                 $classes = [];
                 foreach (['A', 'B', 'C'] as $name) {
                     $classes[] = SchoolClass::firstOrCreate(
                         ['grade_id' => $grade->id, 'name' => "{$grade->level}-{$name}"]
                     );
                 }
-
-                // Attach Curriculum & Assign Teachers
-                echo "Assigning Curriculum for {$grade->name}..." . PHP_EOL;
                 $this->assignOlCurriculum($grade, $classes, $subjects, $teachers);
             }
 
-            // Loop Grades 12-13 (A/L) - Simplified for now
+            // 6. A/L Curriculum (Grades 12-13)
             foreach ([12, 13] as $g) {
                 $grade = $grades[$g];
-                echo "Processing A/L Grade $g..." . PHP_EOL;
-                // Science Class
                 $scienceClass = SchoolClass::firstOrCreate(
                     ['grade_id' => $grade->id, 'name' => "{$g}-Science-A"]
                 );
-                // Arts Class
                 $artsClass = SchoolClass::firstOrCreate(
                     ['grade_id' => $grade->id, 'name' => "{$g}-Arts-A"]
                 );
-                
-                $this->assignAlCurriculum($grade, $scienceClass, $artsClass, $subjects, $teachers);
+                $commerceClass = SchoolClass::firstOrCreate(
+                    ['grade_id' => $grade->id, 'name' => "{$g}-Commerce-A"]
+                );
+                $this->assignAlCurriculum($grade, $scienceClass, $artsClass, $commerceClass, $subjects, $teachers);
             }
+
+            echo "Seeding completed successfully!" . PHP_EOL;
         } catch (\Exception $e) {
-            dd($e->getMessage());
+            dd($e->getMessage(), $e->getFile(), $e->getLine());
         }
     }
 
     private function createSubjects()
     {
         $list = [
-            // Core (6-11)
-            'Buddhism' => ['code' => 'REL', 'color' => '#fcd34d', 'periods' => 2],
-            'Catholicism' => ['code' => 'RC', 'color' => '#fcd34d', 'periods' => 2], 
-            'Islam' => ['code' => 'ISL', 'color' => '#fcd34d', 'periods' => 2],
-            'Sinhala Language' => ['code' => 'SIN', 'color' => '#fca5a5', 'periods' => 5],
-            'Mathematics' => ['code' => 'MATH', 'color' => '#93c5fd', 'periods' => 5],
-            'Science' => ['code' => 'SCI', 'color' => '#86efac', 'periods' => 5],
-            'English Language' => ['code' => 'ENG', 'color' => '#cbd5e1', 'periods' => 5],
-            'History' => ['code' => 'HIS', 'color' => '#fdba74', 'periods' => 2],
-            
-            // Bucket 1 (Social)
-            'Geography' => ['code' => 'GEO', 'color' => '#d8b4fe', 'periods' => 2],
-            'Civics' => ['code' => 'CIV', 'color' => '#d8b4fe', 'periods' => 2],
-            'Tamil' => ['code' => 'TAM', 'color' => '#d8b4fe', 'periods' => 2],
+            // ===== මූලික විෂයන් (Core Subjects - Grades 6-11) =====
+            'බුද්ධ ධර්මය' => ['code' => 'BUD', 'color' => '#fcd34d', 'category' => 'core', 'label' => 'මූලික විෂයන්', 'periods' => 2],
+            'කතෝලික ධර්මය' => ['code' => 'RC', 'color' => '#fcd34d', 'category' => 'core', 'label' => 'මූලික විෂයන්', 'periods' => 2],
+            'ඉස්ලාම් ධර්මය' => ['code' => 'ISL', 'color' => '#fcd34d', 'category' => 'core', 'label' => 'මූලික විෂයන්', 'periods' => 2],
+            'හින්දු ධර්මය' => ['code' => 'HIN', 'color' => '#fcd34d', 'category' => 'core', 'label' => 'මූලික විෂයන්', 'periods' => 2],
+            'සිංහල භාෂාව' => ['code' => 'SIN', 'color' => '#fca5a5', 'category' => 'core', 'label' => 'මූලික විෂයන්', 'periods' => 5],
+            'ගණිතය' => ['code' => 'MATH', 'color' => '#93c5fd', 'category' => 'core', 'label' => 'මූලික විෂයන්', 'periods' => 6],
+            'විද්‍යාව' => ['code' => 'SCI', 'color' => '#86efac', 'category' => 'core', 'label' => 'මූලික විෂයන්', 'periods' => 5],
+            'ඉංග්‍රීසි භාෂාව' => ['code' => 'ENG', 'color' => '#cbd5e1', 'category' => 'core', 'label' => 'මූලික විෂයන්', 'periods' => 4],
+            'ඉතිහාසය' => ['code' => 'HIS', 'color' => '#fdba74', 'category' => 'core', 'label' => 'මූලික විෂයන්', 'periods' => 2],
 
-            // Bucket 2 (Aesthetic)
-            'Eastern Music' => ['code' => 'MUS-E', 'color' => '#f9a8d4', 'periods' => 3],
-            'Western Music' => ['code' => 'MUS-W', 'color' => '#f9a8d4', 'periods' => 3],
-            'Art' => ['code' => 'ART', 'color' => '#f9a8d4', 'periods' => 3],
-            'Dancing' => ['code' => 'DAN', 'color' => '#f9a8d4', 'periods' => 3],
+            // ===== පළමු කාණ්ඩය - I (Basket I - Social/Language) =====
+            'භූගෝල විද්‍යාව' => ['code' => 'GEO', 'color' => '#d8b4fe', 'category' => 'basket_1', 'label' => 'පළමු කාණ්ඩය (I)', 'periods' => 3],
+            'පුරවැසි අධ්‍යාපනය' => ['code' => 'CIV', 'color' => '#d8b4fe', 'category' => 'basket_1', 'label' => 'පළමු කාණ්ඩය (I)', 'periods' => 3],
+            'දෙමළ භාෂාව' => ['code' => 'TAM', 'color' => '#d8b4fe', 'category' => 'basket_1', 'label' => 'පළමු කාණ්ඩය (I)', 'periods' => 3],
+            'ව්‍යාපාර හා ගිණුම්කරණ අධ්‍යයනය' => ['code' => 'BAS', 'color' => '#d8b4fe', 'category' => 'basket_1', 'label' => 'පළමු කාණ්ඩය (I)', 'periods' => 3],
 
-            // Bucket 3 (Technical)
-            'ICT' => ['code' => 'ICT', 'color' => '#a5f3fc', 'periods' => 2],
-            'Health & PE' => ['code' => 'HPE', 'color' => '#bef264', 'periods' => 2],
-            
-            // A/L
-            'Biology' => ['code' => 'BIO', 'color' => '#86efac', 'periods' => 8],
-            'Physics' => ['code' => 'PHY', 'color' => '#86efac', 'periods' => 8],
-            'Chemistry' => ['code' => 'CHEM', 'color' => '#86efac', 'periods' => 8],
-            'Combined Maths' => ['code' => 'CMATH', 'color' => '#93c5fd', 'periods' => 8],
-            'Economics' => ['code' => 'ECON', 'color' => '#fca5a5', 'periods' => 8],
-            'Business Studies' => ['code' => 'BS', 'color' => '#fca5a5', 'periods' => 8],
+            // ===== දෙවන කාණ්ඩය - II (Basket II - Aesthetic) =====
+            'නැගෙනහිර සංගීතය' => ['code' => 'MUS-E', 'color' => '#f9a8d4', 'category' => 'basket_2', 'label' => 'දෙවන කාණ්ඩය (II)', 'periods' => 3],
+            'බටහිර සංගීතය' => ['code' => 'MUS-W', 'color' => '#f9a8d4', 'category' => 'basket_2', 'label' => 'දෙවන කාණ්ඩය (II)', 'periods' => 3],
+            'චිත්‍ර' => ['code' => 'ART', 'color' => '#f9a8d4', 'category' => 'basket_2', 'label' => 'දෙවන කාණ්ඩය (II)', 'periods' => 3],
+            'නර්තනය' => ['code' => 'DAN', 'color' => '#f9a8d4', 'category' => 'basket_2', 'label' => 'දෙවන කාණ්ඩය (II)', 'periods' => 3],
+            'නාට්‍ය හා රංග කලාව' => ['code' => 'DRA', 'color' => '#f9a8d4', 'category' => 'basket_2', 'label' => 'දෙවන කාණ්ඩය (II)', 'periods' => 3],
+
+            // ===== තෙවන කාණ්ඩය - III (Basket III - Technical/Practical) =====
+            'තොරතුරු හා සන්නිවේදන තාක්ෂණය' => ['code' => 'ICT', 'color' => '#a5f3fc', 'category' => 'basket_3', 'label' => 'තෙවන කාණ්ඩය (III)', 'periods' => 3],
+            'සෞඛ්‍ය හා ශාරීරික අධ්‍යාපනය' => ['code' => 'HPE', 'color' => '#bef264', 'category' => 'basket_3', 'label' => 'තෙවන කාණ්ඩය (III)', 'periods' => 3],
+            'කෘෂි හා ආහාර තාක්ෂණය' => ['code' => 'AGRI', 'color' => '#bef264', 'category' => 'basket_3', 'label' => 'තෙවන කාණ්ඩය (III)', 'periods' => 3],
+            'ගෘහ ආර්ථික විද්‍යාව' => ['code' => 'HOME', 'color' => '#bef264', 'category' => 'basket_3', 'label' => 'තෙවන කාණ්ඩය (III)', 'periods' => 3],
+            'ශිල්ප කලා' => ['code' => 'CRAFT', 'color' => '#bef264', 'category' => 'basket_3', 'label' => 'තෙවන කාණ්ඩය (III)', 'periods' => 3],
+
+            // ===== A/L Science =====
+            'ජීව විද්‍යාව' => ['code' => 'BIO', 'color' => '#86efac', 'category' => 'al_science', 'label' => 'උසස් පෙළ - විද්‍යා', 'periods' => 8],
+            'භෞතික විද්‍යාව' => ['code' => 'PHY', 'color' => '#60a5fa', 'category' => 'al_science', 'label' => 'උසස් පෙළ - විද්‍යා', 'periods' => 8],
+            'රසායන විද්‍යාව' => ['code' => 'CHEM', 'color' => '#34d399', 'category' => 'al_science', 'label' => 'උසස් පෙළ - විද්‍යා', 'periods' => 8],
+            'සංයුක්ත ගණිතය' => ['code' => 'CMATH', 'color' => '#93c5fd', 'category' => 'al_science', 'label' => 'උසස් පෙළ - විද්‍යා', 'periods' => 8],
+
+            // ===== A/L Arts =====
+            'සිංහල සාහිත්‍යය' => ['code' => 'SINLIT', 'color' => '#fca5a5', 'category' => 'al_arts', 'label' => 'උසස් පෙළ - කලා', 'periods' => 8],
+            'දේශපාලන විද්‍යාව' => ['code' => 'POLS', 'color' => '#d8b4fe', 'category' => 'al_arts', 'label' => 'උසස් පෙළ - කලා', 'periods' => 8],
+            'ආර්ථික විද්‍යාව' => ['code' => 'ECON', 'color' => '#fca5a5', 'category' => 'al_commerce', 'label' => 'උසස් පෙළ - වාණිජ', 'periods' => 8],
+            'ව්‍යාපාර අධ්‍යයනය' => ['code' => 'BS', 'color' => '#fca5a5', 'category' => 'al_commerce', 'label' => 'උසස් පෙළ - වාණිජ', 'periods' => 8],
+            'ගිණුම්කරණය' => ['code' => 'ACC', 'color' => '#fca5a5', 'category' => 'al_commerce', 'label' => 'උසස් පෙළ - වාණිජ', 'periods' => 8],
+            'සාමාන්‍ය ඉංග්‍රීසි' => ['code' => 'GENG', 'color' => '#cbd5e1', 'category' => 'al_common', 'label' => 'උසස් පෙළ - පොදු', 'periods' => 4],
         ];
 
         $models = [];
@@ -132,10 +135,12 @@ class RealSchoolSeeder extends Seeder
                 ['name' => $name],
                 [
                     'code' => $data['code'],
-                    'color' => $data['color']
+                    'color' => $data['color'],
+                    'category' => $data['category'],
+                    'category_label' => $data['label'],
+                    'default_periods' => $data['periods'],
                 ]
             );
-            // Store periods config for later use ideally, but we pass it manually in loops
         }
         return $models;
     }
@@ -143,52 +148,57 @@ class RealSchoolSeeder extends Seeder
     private function createTeachers($subjects)
     {
         $staff = [
-            // Format: [Name, [Subjects]]
-            ['Ven. S. Thero', ['Buddhism', 'Sinhala Language', 'History']],
-            ['Mr. A. Perera', ['Mathematics', 'Combined Maths']],
-            ['Mrs. K. Silva', ['Mathematics', 'Science']],
-            ['Mrs. C. Jayasuriya', ['Sinhala Language', 'History']],
-            ['Mr. M. Fernando', ['Sinhala Language', 'Geography']],
-            ['Dr. A. Weerasinghe', ['Science', 'Biology', 'Chemistry']],
-            ['Mr. T. Bandara', ['Science', 'Physics']],
-            ['Ms. F. Azwer', ['English Language', 'General English']],
-            ['Mr. David Colin', ['English Language', 'General English']],
-            ['Mrs. P. Gamage', ['Health & PE', 'Science']],
-            ['Mr. D. Wickramasinghe', ['ICT', 'Mathematics']],
-            ['Mrs. R. Kumari', ['History', 'Civics']],
-            ['Mr. S. Raj', ['Tamil', 'Hinduism']], // If needed
-            ['Mrs. N. Perera', ['Eastern Music', 'Western Music']],
-            ['Mr. K. Dias', ['Art', 'Dancing']],
-            ['Ms. L. De Silva', ['Civics', 'Geography', 'History']],
-            ['Mr. J. Peiris', ['Catholicism', 'English Language']],
+            ['Ven. S. Thero', ['බුද්ධ ධර්මය', 'සිංහල භාෂාව'], 'Religious Instructor', '3-I'],
+            ['Mr. A. Perera', ['ගණිතය', 'සංයුක්ත ගණිතය'], 'Teacher', '2-I'],
+            ['Mrs. K. Silva', ['ගණිතය', 'විද්‍යාව'], 'Teacher', '2-II'],
+            ['Mrs. C. Jayasuriya', ['සිංහල භාෂාව', 'ඉතිහාසය'], 'Teacher', '2-I'],
+            ['Mr. M. Fernando', ['සිංහල භාෂාව', 'භූගෝල විද්‍යාව'], 'Teacher', '2-II'],
+            ['Dr. A. Weerasinghe', ['විද්‍යාව', 'ජීව විද්‍යාව', 'රසායන විද්‍යාව'], 'Teacher', 'Class 1'],
+            ['Mr. T. Bandara', ['විද්‍යාව', 'භෞතික විද්‍යාව'], 'Teacher', '2-I'],
+            ['Ms. F. Azwer', ['ඉංග්‍රීසි භාෂාව', 'සාමාන්‍ය ඉංග්‍රීසි'], 'Teacher', '2-II'],
+            ['Mr. David Colin', ['ඉංග්‍රීසි භාෂාව', 'සාමාන්‍ය ඉංග්‍රීසි'], 'Teacher', '3-I'],
+            ['Mrs. P. Gamage', ['සෞඛ්‍ය හා ශාරීරික අධ්‍යාපනය', 'විද්‍යාව'], 'Teacher', '2-II'],
+            ['Mr. D. Wickramasinghe', ['තොරතුරු හා සන්නිවේදන තාක්ෂණය', 'ගණිතය'], 'Teacher', '2-I'],
+            ['Mrs. R. Kumari', ['ඉතිහාසය', 'පුරවැසි අධ්‍යාපනය'], 'Teacher', '2-II'],
+            ['Mr. S. Raj', ['දෙමළ භාෂාව'], 'Teacher', '3-I'],
+            ['Mrs. N. Perera', ['නැගෙනහිර සංගීතය', 'බටහිර සංගීතය'], 'Teacher', '3-I'],
+            ['Mr. K. Dias', ['චිත්‍ර', 'නර්තනය'], 'Teacher', '3-I'],
+            ['Ms. L. De Silva', ['පුරවැසි අධ්‍යාපනය', 'භූගෝල විද්‍යාව', 'ඉතිහාසය'], 'Teacher', '2-II'],
+            ['Mr. J. Peiris', ['කතෝලික ධර්මය', 'ඉංග්‍රීසි භාෂාව'], 'Teacher', '3-I'],
+            ['Mrs. W. Herath', ['කෘෂි හා ආහාර තාක්ෂණය', 'විද්‍යාව'], 'Teacher', '2-II'],
+            ['Mrs. S. Wijesinghe', ['ගෘහ ආර්ථික විද්‍යාව'], 'Teacher', '3-I'],
+            ['Mr. R. Rathnayake', ['ශිල්ප කලා', 'චිත්‍ර'], 'Teacher', '3-II'],
+            ['Mrs. D. Karunaratne', ['නාට්‍ය හා රංග කලාව', 'නර්තනය'], 'Teacher', '3-I'],
+            ['Mr. H. Samarasinghe', ['ව්‍යාපාර හා ගිණුම්කරණ අධ්‍යයනය', 'ව්‍යාපාර අධ්‍යයනය'], 'Teacher', '2-I'],
+            ['Mrs. M. Jayawardena', ['ආර්ථික විද්‍යාව', 'ගිණුම්කරණය'], 'Teacher', '2-I'],
+            ['Mr. P. Dissanayake', ['දේශපාලන විද්‍යාව', 'ඉතිහාසය'], 'Teacher', '2-II'],
+            ['Mrs. A. Gunasekara', ['සිංහල සාහිත්‍යය', 'සිංහල භාෂාව'], 'Teacher', '2-I'],
         ];
-
-        // Fill remaining generic teachers to reach ~30
-        for ($i=1; $i<=15; $i++) {
-            $staff[] = ["Teacher $i", array_rand($subjects, 2)];
-        }
 
         $teacherModels = [];
         foreach ($staff as $idx => $data) {
             $name = $data[0];
-            $tSubjects = $data[1]; // Array of names
+            $tSubjects = $data[1];
+            $designation = $data[2];
+            $serviceGrade = $data[3];
 
-            // Create Teacher
             $teacher = Teacher::firstOrCreate(
                 ['full_name' => $name],
                 [
-                    'email' => strtolower(str_replace(' ', '.', $name)) . '@school.local',
-                    'subject' => $tSubjects, // JSON field
+                    'email' => strtolower(str_replace([' ', '.'], ['', ''], $name)) . '@school.local',
+                    'subject' => $tSubjects,
                     'employee_id' => 'EMP-' . str_pad($idx + 1, 4, '0', STR_PAD_LEFT),
                     'nic' => rand(70, 99) . rand(1000000, 9999999) . 'V',
-                    'gender' => str_starts_with($name, 'Mr.') || str_starts_with($name, 'Ven.') ? 'Male' : 'Female',
-                    'designation' => str_starts_with($name, 'Ven.') ? 'Religious Instructor' : 'Teacher',
+                    'gender' => str_starts_with($name, 'Mr.') || str_starts_with($name, 'Ven.') || str_starts_with($name, 'Dr.') ? 'Male' : 'Female',
+                    'designation' => $designation,
+                    'service_grade' => $serviceGrade,
                     'phone' => '07' . rand(10000000, 99999999),
                     'appointment_date' => Carbon::now()->subYears(rand(1, 20))->format('Y-m-d'),
+                    'date_joined_school' => Carbon::now()->subYears(rand(1, 15))->format('Y-m-d'),
+                    'address' => 'Ampara, Sri Lanka',
                 ]
             );
 
-            // Sync Pivot
             $subjectIds = [];
             foreach ($tSubjects as $sName) {
                 if (isset($subjects[$sName])) {
@@ -196,62 +206,84 @@ class RealSchoolSeeder extends Seeder
                 }
             }
             $teacher->subjects()->sync($subjectIds);
-            
-            // Store for easy lookup
-            // Key by Name and Subjects for smart matching
             $teacherModels[] = ['model' => $teacher, 'subjects' => $tSubjects];
         }
 
         return $teacherModels;
     }
 
-    private function assignOlCurriculum($grade, $classes, $subjects, $teachers)
+    private function createStudents($grades)
     {
-        // Define Curriculum
-        $curriculum = [
-            'Buddhism' => 2,
-            'Sinhala Language' => 5,
-            'Mathematics' => 5,
-            'Science' => 5,
-            'English Language' => 5,
-            'History' => 2,
-            'Geography' => 2, // Bucket 1 Choice
-            'ICT' => 2,       // Bucket 3 Choice
-            'Health & PE' => 2 // Bucket 3 Choice
+        $sinhalaNames = [
+            'කමල් පෙරේරා', 'නිමල් සිල්වා', 'සුනිල් බණ්ඩාර', 'අනුරා ජයවර්ධන',
+            'සමන්ති විජේසිංහ', 'කුමාරි ගුණවර්ධන', 'නදීශා රත්නායක', 'සඳුනි ද සිල්වා',
+            'හිරුනි ප්‍රනාන්දු', 'පවිත්‍රා ගමගේ', 'දිනේෂ් වීරසිංහ', 'චමින්ද ඒකනායක',
+            'ප්‍රසන්න හේරත්', 'රුවන් කරුණාරත්න', 'ලක්මාල් දිසානායක',
         ];
 
-        // Attach to Grade & Classes
+        $classMap = ['A', 'B', 'C'];
+        $studentIdx = 0;
+
+        foreach ($grades as $level => $grade) {
+            if ($level > 13) continue;
+            $studentsPerClass = ($level <= 11) ? 12 : 8;
+
+            $classes = SchoolClass::where('grade_id', $grade->id)->get();
+            foreach ($classes as $cls) {
+                for ($s = 1; $s <= $studentsPerClass; $s++) {
+                    $studentIdx++;
+                    $nameIdx = ($studentIdx - 1) % count($sinhalaNames);
+                    $gender = $s % 2 === 0 ? 'Female' : 'Male';
+
+                    Student::firstOrCreate(
+                        ['index_number' => 'STU-' . str_pad($studentIdx, 5, '0', STR_PAD_LEFT)],
+                        [
+                            'full_name' => $sinhalaNames[$nameIdx] . ' ' . chr(64 + ($s % 26 + 1)),
+                            'gender' => $gender,
+                            'date_of_birth' => Carbon::now()->subYears($level + 4)->subMonths(rand(0, 11))->format('Y-m-d'),
+                            'admission_date' => Carbon::now()->subYears($level - 5)->format('Y-m-d'),
+                            'grade' => (string)$level,
+                            'class' => $cls->name,
+                            'parent_name' => $sinhalaNames[($nameIdx + 1) % count($sinhalaNames)],
+                            'contact_number' => '07' . rand(10000000, 99999999),
+                            'address' => 'Ampara, Sri Lanka',
+                            'status' => 'active',
+                        ]
+                    );
+                }
+            }
+        }
+    }
+
+    private function assignOlCurriculum($grade, $classes, $subjects, $teachers)
+    {
+        // Core subjects for all O/L grades
+        $curriculum = [
+            'බුද්ධ ධර්මය' => 2,
+            'සිංහල භාෂාව' => 5,
+            'ගණිතය' => 6,
+            'විද්‍යාව' => 5,
+            'ඉංග්‍රීසි භාෂාව' => 4,
+            'ඉතිහාසය' => 2,
+            // Basket I - one subject assigned per class
+            'භූගෝල විද්‍යාව' => 3,
+            // Basket II
+            'චිත්‍ර' => 3,
+            // Basket III
+            'තොරතුරු හා සන්නිවේදන තාක්ෂණය' => 3,
+            'සෞඛ්‍ය හා ශාරීරික අධ්‍යාපනය' => 3,
+        ];
+
         foreach ($curriculum as $subName => $periods) {
             $subject = $subjects[$subName] ?? null;
             if (!$subject) continue;
 
-            // 1. Attach to Grade Pivot
-            $grade->subjects()->syncWithoutDetaching([$subject->id => ['periods_per_week' => $periods, 'is_mandatory' => true]]);
+            $grade->subjects()->syncWithoutDetaching([
+                $subject->id => ['periods_per_week' => $periods, 'is_mandatory' => true]
+            ]);
 
-            // 2. Assign to Classes (Allocation)
             foreach ($classes as $cls) {
-                
-                // FIND TEACHER (Constraint Logic)
-                // Specific assignments for contention
-                $teacher = null;
-
-                if ($subName === 'Mathematics') {
-                    if (in_array($grade->level, [6, 7]) && in_array($cls->name, ['A', 'B'])) {
-                         $teacher = $this->findTeacherByName('Mr. A. Perera', $teachers);
-                    } elseif (in_array($grade->level, [6, 7]) && $cls->name === 'C') {
-                         $teacher = $this->findTeacherByName('Mrs. K. Silva', $teachers);
-                    }
-                }
-                
-                if ($subName === 'Buddhism' && $grade->level == 6) {
-                    $teacher = $this->findTeacherByName('Ven. S. Thero', $teachers);
-                }
-
-                // Default: Find any qualified teacher
-                if (!$teacher) {
-                    $teacher = $this->findQualifiedTeacher($subName, $teachers);
-                }
-
+                $teacher = $this->findQualifiedTeacher($subName, $teachers);
                 if ($teacher) {
                     $this->createAllocation($cls, $subject, $teacher['model'], $grade);
                 }
@@ -259,46 +291,42 @@ class RealSchoolSeeder extends Seeder
         }
     }
 
-    private function assignAlCurriculum($grade, $sciClass, $artsClass, $subjects, $teachers)
+    private function assignAlCurriculum($grade, $sciClass, $artsClass, $commerceClass, $subjects, $teachers)
     {
-        // Science Stream
-        $sciSubs = ['Biology' => 8, 'Chemistry' => 8, 'Physics' => 8, 'English Language' => 5];
+        $sciSubs = ['ජීව විද්‍යාව' => 8, 'රසායන විද්‍යාව' => 8, 'භෞතික විද්‍යාව' => 8, 'සාමාන්‍ය ඉංග්‍රීසි' => 4];
         foreach ($sciSubs as $subName => $periods) {
             if (!isset($subjects[$subName])) continue;
             $sub = $subjects[$subName];
             $grade->subjects()->syncWithoutDetaching([$sub->id => ['periods_per_week' => $periods]]);
-            
             $teacher = $this->findQualifiedTeacher($subName, $teachers);
             if ($teacher) $this->createAllocation($sciClass, $sub, $teacher['model'], $grade);
         }
 
-        // Arts Stream
-        $artsSubs = ['Sinhala Language' => 8, 'History' => 8, 'Geography' => 8, 'English Language' => 5];
+        $artsSubs = ['සිංහල සාහිත්‍යය' => 8, 'ඉතිහාසය' => 8, 'භූගෝල විද්‍යාව' => 8, 'සාමාන්‍ය ඉංග්‍රීසි' => 4];
         foreach ($artsSubs as $subName => $periods) {
-             if (!isset($subjects[$subName])) continue;
-             $sub = $subjects[$subName];
-             $grade->subjects()->syncWithoutDetaching([$sub->id => ['periods_per_week' => $periods]]);
-
-             $teacher = $this->findQualifiedTeacher($subName, $teachers);
-             if ($teacher) $this->createAllocation($artsClass, $sub, $teacher['model'], $grade);
+            if (!isset($subjects[$subName])) continue;
+            $sub = $subjects[$subName];
+            $grade->subjects()->syncWithoutDetaching([$sub->id => ['periods_per_week' => $periods]]);
+            $teacher = $this->findQualifiedTeacher($subName, $teachers);
+            if ($teacher) $this->createAllocation($artsClass, $sub, $teacher['model'], $grade);
         }
-    }
 
-    private function findTeacherByName($name, $teachersList)
-    {
-        foreach ($teachersList as $t) {
-            if ($t['model']->full_name === $name) return $t;
+        $commSubs = ['ව්‍යාපාර අධ්‍යයනය' => 8, 'ආර්ථික විද්‍යාව' => 8, 'ගිණුම්කරණය' => 8, 'සාමාන්‍ය ඉංග්‍රීසි' => 4];
+        foreach ($commSubs as $subName => $periods) {
+            if (!isset($subjects[$subName])) continue;
+            $sub = $subjects[$subName];
+            $grade->subjects()->syncWithoutDetaching([$sub->id => ['periods_per_week' => $periods]]);
+            $teacher = $this->findQualifiedTeacher($subName, $teachers);
+            if ($teacher) $this->createAllocation($commerceClass, $sub, $teacher['model'], $grade);
         }
-        return null;
     }
 
     private function findQualifiedTeacher($subjectName, $teachersList)
     {
-        // Shuffle for randomness
         $shuffled = $teachersList;
         shuffle($shuffled);
         foreach ($shuffled as $t) {
-            if (in_array($subjectName, $t['subjects'])) { // Simple array check from our local list
+            if (in_array($subjectName, $t['subjects'])) {
                 return $t;
             }
         }
@@ -307,27 +335,18 @@ class RealSchoolSeeder extends Seeder
 
     private function createAllocation($class, $subject, $teacherModel, $grade)
     {
-        // 1. Primary System Allocation
         ClassSubjectTeacher::updateOrCreate(
-            [
-                'class_id' => $class->id,
-                'subject_id' => $subject->id
-            ],
-            [
-                'teacher_id' => $teacherModel->id
-            ]
+            ['class_id' => $class->id, 'subject_id' => $subject->id],
+            ['teacher_id' => $teacherModel->id]
         );
 
-        // 2. Legacy Allocation Mirror (For Dropdowns)
         Allocation::updateOrCreate(
             [
                 'grade' => (string)$grade->level,
                 'class_name' => $class->name,
                 'subject_name' => $subject->name
             ],
-            [
-                'teacher_id' => $teacherModel->id
-            ]
+            ['teacher_id' => $teacherModel->id]
         );
     }
 }

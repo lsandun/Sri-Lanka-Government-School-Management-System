@@ -61,8 +61,11 @@ class PrintController extends Controller
             foreach ($class->timetableEntries as $entry) {
                 $grid[$entry->week_day_id][$entry->time_slot_id] = [
                     'subject' => $entry->subject ? $entry->subject->name : '-',
+                    'subject_code' => $entry->subject ? $entry->subject->code : null,
                     'subject_color' => $entry->subject ? $entry->subject->color : null,
-                    'teacher' => $entry->teacher ? $entry->teacher->full_name : '-' // Changed to full_name for print
+                    'subject_category' => $entry->subject ? $entry->subject->category : null,
+                    'subject_category_label' => $entry->subject ? $entry->subject->category_label : null,
+                    'teacher' => $entry->teacher ? $entry->teacher->full_name : '-',
                 ];
             }
             
@@ -83,10 +86,18 @@ class PrintController extends Controller
             $title = "Master Timetable (All Classes)";
         }
 
+        // Fetch subject categories for legend
+        $subjectCategories = \App\Models\Subject::whereNotNull('category')
+            ->select('name', 'code', 'category', 'category_label', 'color')
+            ->orderBy('category')
+            ->get()
+            ->groupBy('category_label');
+
         return Inertia::render('Timetable/PrintLayout', [
             'timeSlots' => $timeSlots,
             'weekDays' => $weekDays,
             'classes' => $classes,
+            'subjectCategories' => $subjectCategories,
             'meta' => [
                 'title' => $title,
                 'mode' => $mode,
