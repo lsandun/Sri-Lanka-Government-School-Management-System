@@ -54,6 +54,28 @@ const sortedItems = computed(() => {
               <!-- Body -->
               <div class="px-6 py-6 max-h-[70vh] overflow-y-auto">
                   
+                  <!-- Critical Issues (Gap Finding Failures) -->
+                  <div v-if="results?.unresolvedConflicts?.length > 0" class="mb-6 bg-red-50 border-l-4 border-red-500 p-4 rounded-md shadow-sm">
+                      <div class="flex">
+                          <div class="flex-shrink-0">
+                              <ExclamationCircleIcon class="h-5 w-5 text-red-500" aria-hidden="true" />
+                          </div>
+                          <div class="ml-3">
+                              <h3 class="text-sm font-bold text-red-800">⚠️ Unable to achieve 100% Coverage</h3>
+                              <div class="mt-2 text-sm text-red-700">
+                                  <p class="mb-2 font-medium">The following slots could not be filled because all allocated teachers are busy:</p>
+                                  <ul role="list" class="list-disc pl-5 space-y-1">
+                                      <li v-for="(conflict, cIdx) in results.unresolvedConflicts" :key="cIdx">
+                                          <span class="font-bold">{{ conflict.day }} @ {{ conflict.time }}</span> 
+                                          <span class="text-xs opacity-75"> - {{ conflict.reason }}</span>
+                                      </li>
+                                  </ul>
+                                  <p class="mt-3 text-xs italic font-bold">Suggestion: Please combine classes for this period or assign a 'Library/Free' period manually.</p>
+                              </div>
+                          </div>
+                      </div>
+                  </div>
+
                   <!-- New Additions (Delta Report) -->
                   <div v-if="changes?.length > 0" class="mb-6 bg-green-900 rounded-xl p-4 text-white shadow-lg relative overflow-hidden">
                       <div class="absolute top-0 right-0 -mt-4 -mr-4 w-24 h-24 bg-white opacity-5 rounded-full blur-xl"></div>

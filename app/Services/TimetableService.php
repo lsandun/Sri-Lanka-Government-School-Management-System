@@ -127,6 +127,8 @@ class TimetableService
         }
 
         // 4. Phase 2: Gap Filling (Optional)
+        $unresolvedConflicts = [];
+
         if ($allowOverAllocation) {
             // Get all academic slots
             $days = WeekDay::where('is_working_day', true)->orderBy('day_number')->get();
@@ -145,6 +147,7 @@ class TimetableService
                     // Try to fill with ANY valid allocation
                     // Shuffle to distribute extras randomly
                     $shuffledAllocations = $allocations->shuffle();
+                    $filled = false;
                     
                     foreach ($shuffledAllocations as $alloc) {
                         // Check conflict ONLY
@@ -158,8 +161,21 @@ class TimetableService
                                 'week_day_id' => $day->id,
                                 'academic_year_id' => $academicYearId
                             ]);
+                            $filled = true;
                             break; // Slot filled, move to next
                         }
+                    }
+
+                    // If NO teacher was free for this empty slot, record it
+                    if (!$filled) {
+                        $startTime = \Carbon\Carbon::parse($slot->start_time)->format('H:i');
+                        $endTime = \Carbon\Carbon::parse($slot->end_time)->format('H:i');
+                        
+                        $unresolvedConflicts[] = [
+                            'day' => $day->name,
+                            'time' => "{$startTime} - {$endTime}",
+                            'reason' => "Resource Exhaustion: All allocated teachers are busy at this time."
+                        ];
                     }
                 }
             }
@@ -210,6 +226,7 @@ class TimetableService
         $totalAssignedStrict = collect($report)->sum('assigned'); // Only count what appears in the breakdown
 
         // 2. Calculate Percentage
+        // If we are in over-allocation mode, max score is practically determined by coverage of slots vs capacity
         $score = ($totalRequested > 0) ? round(($totalAssignedStrict / $totalRequested) * 100) : 0;
 
         // 3. Determine Final Status (Force 'warning' if any item has missing slots)
@@ -225,7 +242,8 @@ class TimetableService
                 'total_filled' => $totalAssignedStrict,
                 'total_slots' => $totalRequested,
                 'status' => $hasMissingSlots ? 'warning' : 'success', // Explicit status flag
-                'breakdown' => $report
+                'breakdown' => $report,
+                'unresolvedConflicts' => $unresolvedConflicts
             ]
         ];
     }
