@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Exam;
 use App\Models\ExamResult;
 use App\Models\Student;
+use App\Models\Subject;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -180,25 +181,17 @@ class ExamController extends Controller
     private function getSubjectsForExam(Exam $exam)
     {
         if ($exam->type === 'ol') {
-            return [
-                'Buddhism', 'Sinhala Language', 'Mathematics', 'Science',
-                'English Language', 'History', 'Geography', 'Civics',
-                'ICT', 'Health & PE',
-            ];
+            return Subject::whereIn('category', ['core', 'basket_1', 'basket_2', 'basket_3'])
+                ->pluck('name')->toArray();
         }
 
         if ($exam->type === 'al') {
-            return [
-                'Biology', 'Physics', 'Chemistry', 'Combined Maths',
-                'Sinhala Language', 'History', 'Geography', 'Economics',
-                'Business Studies', 'English Language',
-            ];
+            return Subject::whereIn('category', ['al_science', 'al_arts', 'al_commerce', 'al_common'])
+                ->pluck('name')->toArray();
         }
 
-        // Term - return common subjects
-        return [
-            'Buddhism', 'Sinhala Language', 'Mathematics', 'Science',
-            'English Language', 'History', 'Geography', 'ICT', 'Health & PE',
-        ];
+        // Term - core + basket subjects
+        return Subject::whereIn('category', ['core', 'basket_1', 'basket_2', 'basket_3'])
+            ->pluck('name')->toArray();
     }
 }

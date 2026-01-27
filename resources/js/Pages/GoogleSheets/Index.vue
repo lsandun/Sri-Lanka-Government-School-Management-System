@@ -64,15 +64,75 @@ const statusColors = {
         <div class="max-w-4xl mx-auto py-6 space-y-6">
             <!-- Instructions -->
             <div class="bg-blue-50 border border-blue-200 rounded-xl p-5">
-                <h3 class="font-bold text-blue-800 mb-2">How to Connect</h3>
+                <h3 class="font-bold text-blue-800 mb-2">Google Sheets සම්බන්ධ කරන්නේ කෙසේද?</h3>
                 <ol class="text-sm text-blue-700 space-y-1 list-decimal ml-4">
-                    <li>Open your Google Sheet</li>
-                    <li>Click "Share" and set to <strong>"Anyone with the link can view"</strong></li>
-                    <li>Copy the Sheet URL or ID</li>
-                    <li>Paste it below and configure the data type</li>
-                    <li>Click "Sync" to import data</li>
+                    <li>Google Sheets හි නව Sheet එකක් සාදන්න</li>
+                    <li>"Share" ක්ලික් කර <strong>"Anyone with the link can view"</strong> ලෙස සකසන්න</li>
+                    <li>Sheet URL එක copy කරන්න</li>
+                    <li>පහතින් paste කර data type තෝරන්න</li>
+                    <li>"Sync Now" ක්ලික් කර data import කරන්න</li>
                 </ol>
-                <p class="text-xs text-blue-500 mt-2">The first row must be column headers (e.g., "Index Number", "Full Name", "Grade", "Class")</p>
+            </div>
+
+            <!-- Template Guide -->
+            <div class="bg-amber-50 border border-amber-200 rounded-xl p-5">
+                <h3 class="font-bold text-amber-800 mb-3">Google Sheet Template (පළමු පේළිය headers විය යුතුයි)</h3>
+
+                <div class="mb-3">
+                    <h4 class="text-xs font-bold text-amber-700 uppercase mb-1">Students Sheet - Column Headers:</h4>
+                    <div class="bg-white rounded-lg border border-amber-200 p-2 overflow-x-auto">
+                        <table class="text-xs">
+                            <tr class="font-bold text-amber-800">
+                                <td class="px-2 py-1 border">Index Number</td>
+                                <td class="px-2 py-1 border">Full Name</td>
+                                <td class="px-2 py-1 border">Gender</td>
+                                <td class="px-2 py-1 border">Grade</td>
+                                <td class="px-2 py-1 border">Class</td>
+                                <td class="px-2 py-1 border">Parent Name</td>
+                                <td class="px-2 py-1 border">Contact</td>
+                                <td class="px-2 py-1 border">Address</td>
+                                <td class="px-2 py-1 border">Admission Date</td>
+                            </tr>
+                            <tr class="text-gray-500 italic">
+                                <td class="px-2 py-1 border">STU-00001</td>
+                                <td class="px-2 py-1 border">කමල් පෙරේරා</td>
+                                <td class="px-2 py-1 border">Male</td>
+                                <td class="px-2 py-1 border">6</td>
+                                <td class="px-2 py-1 border">6-A</td>
+                                <td class="px-2 py-1 border">නිමල් පෙරේරා</td>
+                                <td class="px-2 py-1 border">0771234567</td>
+                                <td class="px-2 py-1 border">Ampara</td>
+                                <td class="px-2 py-1 border">2020-01-15</td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+
+                <div>
+                    <h4 class="text-xs font-bold text-amber-700 uppercase mb-1">Teachers Sheet - Column Headers:</h4>
+                    <div class="bg-white rounded-lg border border-amber-200 p-2 overflow-x-auto">
+                        <table class="text-xs">
+                            <tr class="font-bold text-amber-800">
+                                <td class="px-2 py-1 border">Employee ID</td>
+                                <td class="px-2 py-1 border">Full Name</td>
+                                <td class="px-2 py-1 border">NIC</td>
+                                <td class="px-2 py-1 border">Gender</td>
+                                <td class="px-2 py-1 border">Phone</td>
+                                <td class="px-2 py-1 border">Designation</td>
+                                <td class="px-2 py-1 border">Service Grade</td>
+                            </tr>
+                            <tr class="text-gray-500 italic">
+                                <td class="px-2 py-1 border">EMP-0001</td>
+                                <td class="px-2 py-1 border">Mr. A. Perera</td>
+                                <td class="px-2 py-1 border">901234567V</td>
+                                <td class="px-2 py-1 border">Male</td>
+                                <td class="px-2 py-1 border">0771234567</td>
+                                <td class="px-2 py-1 border">Teacher</td>
+                                <td class="px-2 py-1 border">2-I</td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
             </div>
 
             <div class="flex justify-between items-center">

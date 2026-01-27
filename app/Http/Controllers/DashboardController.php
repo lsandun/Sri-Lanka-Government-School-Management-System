@@ -23,7 +23,7 @@ class DashboardController extends Controller
         $studentsByGrade = Student::where('status', 'Active')
             ->selectRaw('grade, count(*) as count')
             ->groupBy('grade')
-            ->orderByRaw('CAST(grade AS UNSIGNED) ASC')
+            ->orderByRaw('CAST(grade AS INTEGER) ASC')
             ->get()
             ->pluck('count', 'grade');
 
