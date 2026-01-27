@@ -187,38 +187,43 @@ const formatClassTitle = (cls) => {
 @media print {
     @page { 
         size: A4 landscape; 
-        margin: 4mm; /* Strict margins */
+        margin: 4mm; 
     }
     
+    html, body, #app {
+        height: auto !important;
+        overflow: visible !important;
+        margin: 0;
+        padding: 0;
+    }
+
     body {
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
         background: white;
-        margin: 0;
-        padding: 0;
-        zoom: 90%; /* Force scale down to fit */
+        zoom: 90%; /* Scale down to fit width */
     }
 
     /* Hide UI Elements */
     .no-print { display: none !important; }
 
-    /* Container resets */
+    /* Main Container - Allow Flow */
     .print-layout {
         width: 100% !important;
-        height: 100vh !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        overflow: hidden; /* Prevent spill */
+        height: auto !important;
+        overflow: visible !important;
+        display: block !important; /* Avoid flex on main wrapper */
     }
 
+    /* Individual Class Page Wrapper */
     .class-container {
         break-after: page;
         page-break-after: always;
-        height: 100vh !important;
+        min-height: 100vh; /* Ensure full page usage */
         width: 100% !important;
         padding: 0 !important;
-        display: flex;
-        flex-direction: column;
+        display: block; /* Use block to maintain flow, table inside handles structure */
+        position: relative;
     }
 
     .class-container:last-child {
@@ -229,7 +234,7 @@ const formatClassTitle = (cls) => {
     table {
         width: 100% !important;
         border-collapse: collapse;
-        table-layout: fixed; /* Strict sizing */
+        table-layout: fixed; 
     }
 }
 </style>
