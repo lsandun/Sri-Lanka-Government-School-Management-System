@@ -188,10 +188,37 @@ const getGenStatus = (subjectName) => {
     };
 };
 
+
+const preGenCounts = ref({});
+
+// Helper for Pre-Calculation
+const getSubjectCounts = () => {
+    const counts = {};
+    const map = gridMap.value;
+    for (const dayId in map) {
+         const slots = map[dayId];
+         for (const slotId in slots) {
+             const entry = slots[slotId];
+             if (entry && entry.subject_name) {
+                  // Use composite key for precision
+                  const teacherName = entry.teacher?.name || entry.teacher_name || '';
+                  const key = `${entry.subject_name}_${teacherName}`;
+                  counts[key] = (counts[key] || 0) + 1;
+             }
+         }
+    }
+    return counts;
+};
+
+const generationChanges = ref([]);
+
 const autoGenerate = async () => {
     if(!confirm("Auto-generate timetable? This will use the period counts defined in the sidebar.")) return;
     loading.value = true;
     
+    // 1. Capture Pre-State
+    preGenCounts.value = getSubjectCounts();
+
     // Prepare Period Counts Map { allocation_id: count }
     const subjectPeriods = {};
     localAllocations.value.forEach(a => {
@@ -208,6 +235,20 @@ const autoGenerate = async () => {
 
         // Store Result
         lastGenResult.value = res.data.results;
+        
+        // 2. Calculate Delta (For Top Card) - strictly additions
+        const changes = [];
+        (lastGenResult.value.breakdown || []).forEach(item => {
+             const currentCount = item.assigned;
+             const key = `${item.subject}_${item.teacher}`;
+             const prevCount = preGenCounts.value[key] || 0;
+             const diff = currentCount - prevCount;
+             if (diff > 0) {
+                 changes.push({ subject: item.subject, count: diff });
+             }
+        });
+        generationChanges.value = changes;
+
         showResultModal.value = true;
 
         emit('refresh');
@@ -403,6 +444,8 @@ const autoGenerate = async () => {
     <GenerationSummaryModal 
         :show="showResultModal" 
         :results="lastGenResult"
+        :changes="generationChanges"
+        :pre-gen-counts="preGenCounts"
         @close="showResultModal = false"
     />
 </template>

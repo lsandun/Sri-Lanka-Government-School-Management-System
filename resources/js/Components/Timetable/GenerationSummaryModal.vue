@@ -1,19 +1,34 @@
 <script setup>
+import { computed } from 'vue';
 import { Dialog, DialogPanel, DialogTitle, TransitionChild, TransitionRoot } from '@headlessui/vue';
 import { 
     CheckCircleIcon, 
     ExclamationTriangleIcon, 
     XMarkIcon, 
-    ExclamationCircleIcon 
+    ExclamationCircleIcon,
+    SparklesIcon
 } from '@heroicons/vue/24/outline';
 
 const props = defineProps({
     show: Boolean,
     show: Boolean,
-    results: Object // { score, total_filled, breakdown: [] }
+    show: Boolean,
+    results: Object, // { score, total_filled, breakdown: [] }
+    changes: Array, // [{ subject, count }]
+    preGenCounts: Object // { 'Subject_Teacher': count }
 });
 
 const emit = defineEmits(['close']);
+
+const sortedItems = computed(() => {
+    const items = props.results?.breakdown || [];
+    // Sort: Critical (not success) first, then Success
+    return [...items].sort((a, b) => {
+        if (a.status !== 'success' && b.status === 'success') return -1;
+        if (a.status === 'success' && b.status !== 'success') return 1;
+        return 0; // Maintain original order otherwise
+    });
+});
 </script>
 
 <template>
@@ -26,7 +41,7 @@ const emit = defineEmits(['close']);
       <div class="fixed inset-0 z-10 w-screen overflow-y-auto">
         <div class="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-0">
           <TransitionChild as="template" enter="ease-out duration-300" enter-from="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95" enter-to="opacity-100 translate-y-0 sm:scale-100" leave="ease-in duration-200" leave-from="opacity-100 translate-y-0 sm:scale-100" leave-to="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95">
-            <DialogPanel class="relative transform overflow-hidden rounded-lg bg-white text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-2xl">
+            <DialogPanel class="relative transform overflow-hidden rounded-lg bg-white text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-5xl">
               
               <!-- Header -->
               <div class="bg-gray-50 px-4 py-4 sm:px-6 flex justify-between items-center border-b border-gray-100">
@@ -41,6 +56,25 @@ const emit = defineEmits(['close']);
               <!-- Body -->
               <div class="px-6 py-6 max-h-[70vh] overflow-y-auto">
                   
+                  <!-- New Additions (Delta Report) -->
+                  <div v-if="changes?.length > 0" class="mb-6 bg-green-900 rounded-xl p-4 text-white shadow-lg relative overflow-hidden">
+                      <div class="absolute top-0 right-0 -mt-4 -mr-4 w-24 h-24 bg-white opacity-5 rounded-full blur-xl"></div>
+                      
+                      <h4 class="font-bold text-sm uppercase flex items-center mb-2 text-green-100">
+                          <SparklesIcon class="w-5 h-5 mr-1 text-yellow-300"/> Optimization Complete
+                      </h4>
+                      <div class="text-sm">
+                          We successfully added:
+                          <div class="flex flex-wrap gap-2 mt-2">
+                              <span v-for="(change, cIdx) in changes" :key="cIdx" 
+                                  class="inline-flex items-center px-2.5 py-1 rounded-lg bg-green-800 border border-green-700 font-bold text-xs"
+                              >
+                                  +{{ change.count }} {{ change.subject }}
+                              </span>
+                          </div>
+                      </div>
+                  </div>
+
                   <!-- Top Card: Score -->
                   <div class="flex items-center justify-between p-6 rounded-2xl mb-6 shadow-sm border border-gray-100"
                     :class="results?.score === 100 ? 'bg-green-50' : 'bg-orange-50'"
@@ -59,37 +93,71 @@ const emit = defineEmits(['close']);
                       </div>
                   </div>
 
-                  <!-- Breakdown List -->
-                  <h4 class="font-bold text-gray-800 mb-3 ml-1 text-sm uppercase">Subject Breakdown</h4>
-                  <div class="space-y-3">
-                      <div v-for="(item, idx) in results?.breakdown || []" :key="idx" 
-                          class="flex items-center justify-between p-3 rounded-xl border transition-all"
-                          :class="item.status !== 'success' ? 'bg-red-50 border-red-100' : 'bg-white border-gray-100 hover:border-gray-200'"
-                      >
-                          <div class="flex items-center gap-3">
-                                <div class="flex-shrink-0">
-                                    <template v-if="item.status === 'success'">
-                                        <CheckCircleIcon class="w-6 h-6 text-green-500" />
-                                    </template>
-                                    <template v-else>
-                                        <ExclamationCircleIcon class="w-6 h-6 text-red-500" />
-                                    </template>
-                                </div>
-                                <div>
-                                    <p class="font-bold text-gray-900 text-sm">{{ item.subject }}</p>
-                                    <p class="text-xs text-gray-500">{{ item.teacher }}</p>
-                                </div>
-                          </div>
+                  <!-- New Table View -->
+                  <div class="overflow-hidden shadow ring-1 ring-black ring-opacity-5 rounded-lg mt-6">
+                    <table class="min-w-full divide-y divide-gray-300">
+                      <thead class="bg-gray-50">
+                        <tr>
+                          <th scope="col" class="py-3.5 pl-4 pr-3 text-left text-sm font-semibold text-gray-900 sm:pl-6 w-1/3">Subject / Teacher</th>
+                          <th scope="col" class="px-3 py-3.5 text-center text-sm font-semibold text-gray-900">Progress</th>
+                          <th scope="col" class="px-3 py-3.5 text-center text-sm font-semibold text-gray-900">Recent Activity</th>
+                          <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-gray-900 w-1/3">Status & Insight</th>
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-gray-200 bg-white">
+                        <tr v-for="(item, idx) in sortedItems" :key="idx" :class="item.status === 'success' ? 'bg-green-50/50' : 'bg-orange-50/50'">
+                          
+                          <!-- Subject / Teacher -->
+                          <td class="py-4 pl-4 pr-3 sm:pl-6">
+                              <div class="flex flex-col">
+                                  <span class="text-sm font-bold text-gray-900">{{ item.subject }}</span>
+                                  <span class="text-xs text-gray-500">{{ item.teacher }}</span>
+                              </div>
+                          </td>
 
-                          <div class="text-right">
-                              <p class="font-bold text-sm" :class="item.status !== 'success' ? 'text-red-600' : 'text-green-600'">
-                                  {{ item.assigned }} / {{ item.requested }}
-                              </p>
-                              <p v-if="item.status !== 'success'" class="text-[10px] uppercase font-bold text-red-500 tracking-wide">
-                                  {{ item.reason }}
-                              </p>
-                          </div>
-                      </div>
+                          <!-- Progress (Assigned / Requested) -->
+                          <td class="whitespace-nowrap px-3 py-4 text-center">
+                              <span class="text-lg font-bold" :class="item.status === 'success' ? 'text-green-700' : 'text-orange-600'">
+                                  {{ item.assigned }}
+                              </span>
+                              <span class="text-xs text-gray-400 font-medium mx-1">/</span>
+                              <span class="text-sm text-gray-600 font-medium">{{ item.requested }}</span>
+                          </td>
+                          
+                          <!-- Recent Activity Column -->
+                          <td class="whitespace-nowrap px-3 py-4 text-sm text-center">
+                              <span 
+                                v-if="(item.assigned - (preGenCounts[`${item.subject}_${item.teacher}`] || 0)) > 0" 
+                                class="inline-flex items-center rounded-full bg-blue-100 px-2.5 py-1 text-xs font-bold text-blue-700 ring-1 ring-inset ring-blue-700/10"
+                              >
+                                  +{{ item.assigned - (preGenCounts[`${item.subject}_${item.teacher}`] || 0) }} Added ⚡
+                              </span>
+                              <span 
+                                v-else-if="(item.assigned - (preGenCounts[`${item.subject}_${item.teacher}`] || 0)) < 0" 
+                                class="inline-flex items-center rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-medium text-red-700"
+                              >
+                                  {{ item.assigned - (preGenCounts[`${item.subject}_${item.teacher}`] || 0) }} Lost
+                              </span>
+                              <span v-else class="text-gray-400 font-medium">-</span>
+                          </td>
+
+                          <!-- Status & Insight -->
+                          <td class="px-3 py-4 text-sm text-gray-500">
+                              <span v-if="item.status === 'success'" class="inline-flex items-center rounded-md bg-green-50 px-2 py-1 text-xs font-medium text-green-700 ring-1 ring-inset ring-green-600/20">
+                                <CheckCircleIcon class="w-4 h-4 mr-1" /> Fully Allocated
+                              </span>
+                              <div v-else class="flex flex-col items-start gap-1">
+                                <span class="inline-flex items-center rounded-md bg-red-50 px-2 py-1 text-xs font-bold text-red-700 ring-1 ring-inset ring-red-600/20">
+                                    <ExclamationTriangleIcon class="w-4 h-4 mr-1" /> Missing {{ item.requested - item.assigned }} Slots
+                                </span>
+                                <span class="text-xs text-red-600 font-medium leading-tight">
+                                    {{ item.reason }}
+                                </span>
+                              </div>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
                   </div>
               </div>
 
