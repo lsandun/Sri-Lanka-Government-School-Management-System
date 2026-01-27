@@ -156,6 +156,7 @@ const onDrop = async (event, day, slot) => {
     }
 };
 
+
 const removeEntry = async (entry) => {
      if(!confirm("Remove entry?")) return;
      loading.value = true;
@@ -164,6 +165,27 @@ const removeEntry = async (entry) => {
          emit('refresh');
      } catch(e) { alert("Failed"); }
      finally { loading.value = false; }
+};
+
+import GenerationSummaryModal from './GenerationSummaryModal.vue';
+
+// State
+const showResultModal = ref(false);
+const lastGenResult = ref(null); // Stores full result object: { score, breakdown: [] }
+
+// Helper for Sidebar Status
+const getGenStatus = (subjectName) => {
+    if (!lastGenResult.value || !lastGenResult.value.breakdown) return null;
+    
+    // Find matching item by subject name
+    const item = lastGenResult.value.breakdown.find(b => b.subject === subjectName);
+    if (!item) return null;
+
+    if (item.status === 'success') return 'success';
+    return { 
+        status: 'warning', 
+        missing: item.requested - item.assigned 
+    };
 };
 
 const autoGenerate = async () => {
@@ -181,9 +203,18 @@ const autoGenerate = async () => {
             class_id: props.classId,
             subject_periods: subjectPeriods 
         });
-        alert(res.data.message);
+        
+        console.log("Auto-Generate Response:", res.data);
+
+        // Store Result
+        lastGenResult.value = res.data.results;
+        showResultModal.value = true;
+
         emit('refresh');
-    } catch(e) { alert("Failed"); }
+    } catch(e) { 
+        console.error(e);
+        alert("Failed during generation."); 
+    }
     finally { loading.value = false; }
 };
 
@@ -227,9 +258,33 @@ const autoGenerate = async () => {
                             <div class="flex justify-between items-center mb-1">
                                 <span class="font-bold text-gray-800 text-xs truncate" :title="alloc.subject?.name">{{ alloc.subject?.name }}</span>
                             </div>
-                            <span class="text-[10px] bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded-full block w-fit truncate max-w-full">
-                                {{ alloc.teacher?.name }}
-                            </span>
+                            <div class="flex justify-between items-center mt-1">
+                                <span class="text-[10px] bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded-full block w-fit truncate max-w-[120px]">
+                                    {{ alloc.teacher?.name }}
+                                </span>
+                                
+                                <!-- Status Bagde (If Generated) -->
+                                <template v-if="getGenStatus(alloc.subject?.name)">
+                                    <span v-if="getGenStatus(alloc.subject?.name) === 'success'" class="ml-1 text-[10px] bg-green-100 text-green-700 px-1.5 py-0.5 rounded-full font-bold flex items-center">
+                                        <CheckCircleIcon class="w-3 h-3 mr-0.5"/> OK
+                                    </span>
+                                    <span v-else class="ml-1 text-[10px] bg-red-100 text-red-700 px-1.5 py-0.5 rounded-full font-bold flex items-center" :title="`Missing ${getGenStatus(alloc.subject?.name).missing} slots`">
+                                        <ExclamationTriangleIcon class="w-3 h-3 mr-0.5"/> -{{ getGenStatus(alloc.subject?.name).missing }}
+                                    </span>
+                                </template>
+                                
+                                <!-- Workload Badge -->
+                                <span class="text-[9px] font-bold px-1.5 py-0.5 rounded border ml-1"
+                                    :class="{
+                                        'bg-green-50 text-green-700 border-green-200': (alloc.teacher_total_load || 0) < 35,
+                                        'bg-orange-50 text-orange-700 border-orange-200': (alloc.teacher_total_load || 0) >= 35 && (alloc.teacher_total_load || 0) <= 40,
+                                        'bg-red-50 text-red-700 border-red-200': (alloc.teacher_total_load || 0) > 40
+                                    }"
+                                    title="Total periods assigned to this teacher school-wide"
+                                >
+                                    {{ alloc.teacher_total_load || 0 }}
+                                </span>
+                            </div>
                         </div>
                         
                         <!-- Period Input -->
@@ -314,17 +369,20 @@ const autoGenerate = async () => {
                                         @dragover.prevent
                                         @drop="onDrop($event, day, slot)"
                                     >
-                                        <div v-if="gridMap[day.id]?.[slot.id]" class="h-full w-full bg-white border border-l-4 border-gray-200 border-l-blue-500 rounded-md shadow-sm p-2 group hover:shadow-md transition-all">
+                                        <div v-if="gridMap[day.id]?.[slot.id]" 
+                                            class="h-full w-full bg-white border border-l-4 border-gray-200 border-l-blue-500 rounded-md shadow-sm p-1.5 group hover:shadow-md transition-all flex flex-col justify-between"
+                                            :title="`Subject: ${gridMap[day.id][slot.id].subject_name} | Teacher: ${gridMap[day.id][slot.id].teacher?.name || gridMap[day.id][slot.id].teacher_name}`"
+                                        >
                                             <div class="flex justify-between items-start">
-                                                <span class="text-xs font-bold text-gray-800 line-clamp-2">
+                                                <span class="text-xs font-bold text-gray-800 line-clamp-2 leading-tight">
                                                     {{ gridMap[day.id][slot.id].subject_name }}
                                                 </span>
-                                                <button @click="removeEntry(gridMap[day.id][slot.id])" class="opacity-0 group-hover:opacity-100 text-red-500 hover:bg-red-50 rounded p-0.5">
+                                                <button @click="removeEntry(gridMap[day.id][slot.id])" class="opacity-0 group-hover:opacity-100 text-red-500 hover:bg-red-50 rounded p-0.5 flex-shrink-0 ml-1">
                                                     <TrashIcon class="w-3 h-3"/>
                                                 </button>
                                             </div>
-                                            <div class="mt-1 text-[10px] text-gray-500 truncate">
-                                                 {{ gridMap[day.id][slot.id].teacher_name }}
+                                            <div class="mt-1 text-[10px] text-gray-500 truncate opacity-80 font-medium">
+                                                 {{ gridMap[day.id][slot.id].teacher?.name || gridMap[day.id][slot.id].teacher_name }}
                                             </div>
                                         </div>
 
@@ -341,6 +399,12 @@ const autoGenerate = async () => {
             </div>
         </template>
     </div>
+
+    <GenerationSummaryModal 
+        :show="showResultModal" 
+        :results="lastGenResult"
+        @close="showResultModal = false"
+    />
 </template>
 
 <style scoped>
