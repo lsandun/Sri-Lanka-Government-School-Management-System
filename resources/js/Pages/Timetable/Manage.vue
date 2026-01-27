@@ -172,10 +172,11 @@ const onTimetablesCleared = () => {
                 <!-- 2. Builder Area -->
                 <div v-if="timetableData && selectedClass">
                      <TimetableBuilder 
+                        :data="timetableData" 
                         :class-id="selectedClass.id"
-                        :grade-name="selectedGrade.name"
+                        :grade-id="selectedGrade?.id"
                         :class-name="selectedClass.name"
-                        :data="timetableData"
+                        :grade-name="selectedGrade?.name"
                         @refresh="loadTimetable"
                      />
                 </div>

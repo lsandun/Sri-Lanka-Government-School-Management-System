@@ -13,9 +13,12 @@ import {
     Square2StackIcon
 } from '@heroicons/vue/24/outline';
 import CopyTimetableModal from './CopyTimetableModal.vue';
+import { Menu, MenuButton, MenuItems, MenuItem } from '@headlessui/vue';
+import { PrinterIcon, ChevronDownIcon } from '@heroicons/vue/20/solid';
 
 const props = defineProps({
     classId: Number,
+    gradeId: Number, // Added for Print
     gradeName: String,
     className: String,
     data: Object, // { days, slots, timetable, ... }
@@ -372,6 +375,61 @@ const autoGenerate = async () => {
                         <ArrowPathIcon class="w-4 h-4 mr-2" :class="{'animate-spin': loading}" />
                         {{ totalPeriodsRequested > 40 ? '⚠️ Over Capacity' : 'Auto Generate' }}
                     </button>
+
+                    <!-- Print Menu -->
+                    <Menu as="div" class="relative inline-block text-left w-full mt-2">
+                      <div>
+                        <MenuButton class="inline-flex w-full justify-center items-center gap-x-1.5 rounded-lg bg-white px-3 py-2 text-sm font-bold text-gray-700 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50">
+                          <PrinterIcon class="-ml-0.5 h-5 w-5 text-gray-400" aria-hidden="true" />
+                          Print Menu
+                          <ChevronDownIcon class="-mr-1 h-5 w-5 text-gray-400" aria-hidden="true" />
+                        </MenuButton>
+                      </div>
+
+                      <transition enter-active-class="transition ease-out duration-100" enter-from-class="transform opacity-0 scale-95" enter-to-class="transform opacity-100 scale-100" leave-active-class="transition ease-in duration-75" leave-from-class="transform opacity-100 scale-100" leave-to-class="transform opacity-0 scale-95">
+                        <MenuItems class="absolute right-0 bottom-full mb-2 z-50 w-64 origin-bottom-right divide-y divide-gray-100 rounded-md bg-white shadow-xl ring-1 ring-black ring-opacity-5 focus:outline-none">
+                          <div class="py-1">
+                            <!-- Option 1: Print Current Class -->
+                            <MenuItem v-slot="{ active }">
+                              <a 
+                                :href="route('timetable.print-view', { mode: 'single', id: classId })" 
+                                target="_blank"
+                                :class="[active ? 'bg-gray-100 text-gray-900' : 'text-gray-700', 'group flex items-center px-4 py-3 text-sm font-medium']"
+                              >
+                                <DocumentDuplicateIcon class="mr-3 h-5 w-5 text-indigo-500 group-hover:text-indigo-600" aria-hidden="true" />
+                                <div>Print This Class<br><span class="text-xs text-gray-400">{{ className }}</span></div>
+                              </a>
+                            </MenuItem>
+                          </div>
+                          <div class="py-1" v-if="gradeName">
+                            <!-- Option 2: Print Grade Batch -->
+                            <MenuItem v-slot="{ active }">
+                              <a 
+                                :href="gradeId ? route('timetable.print-view', { mode: 'grade', id: gradeId }) : '#'"
+                                target="_blank"
+                                :class="[active ? 'bg-gray-100 text-gray-900' : 'text-gray-700', 'group flex items-center px-4 py-3 text-sm font-medium', !gradeId ? 'opacity-50 cursor-not-allowed' : '']"
+                              >
+                                <Square2StackIcon class="mr-3 h-5 w-5 text-green-500 group-hover:text-green-600" aria-hidden="true" />
+                                <div>Print Grade Batch<br><span class="text-xs text-gray-400">All Grade {{ gradeName }} Classes</span></div>
+                              </a>
+                            </MenuItem>
+                          </div>
+                          <div class="py-1">
+                            <!-- Option 3: Print Master Set -->
+                            <MenuItem v-slot="{ active }">
+                              <a 
+                                :href="route('timetable.print-view', { mode: 'all' })" 
+                                target="_blank"
+                                :class="[active ? 'bg-gray-100 text-gray-900' : 'text-gray-700', 'group flex items-center px-4 py-3 text-sm font-medium']"
+                              >
+                                <BuildingLibraryIcon class="mr-3 h-5 w-5 text-orange-500 group-hover:text-orange-600" aria-hidden="true" />
+                                <div>Print Master Set<br><span class="text-xs text-gray-400">Entire School Timetable</span></div>
+                              </a>
+                            </MenuItem>
+                          </div>
+                        </MenuItems>
+                      </transition>
+                    </Menu>
                     
                     <div v-if="totalPeriodsRequested > 40" class="text-[10px] text-center text-red-500 font-bold">
                         Reduce periods to max 40 to generate.

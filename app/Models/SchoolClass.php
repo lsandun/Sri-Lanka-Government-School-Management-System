@@ -14,4 +14,9 @@ class SchoolClass extends Model
     {
         return $this->belongsTo(Grade::class);
     }
+
+    public function timetableEntries(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(TimetableEntry::class, 'class_id');
+    }
 }

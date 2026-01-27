@@ -99,6 +99,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/entry', [\App\Http\Controllers\TimetableController::class, 'addEntry'])->name('entry');
         Route::delete('/entry', [\App\Http\Controllers\TimetableController::class, 'removeEntry'])->name('remove-entry');
         Route::post('/auto-generate', [\App\Http\Controllers\TimetableController::class, 'autoGenerate'])->name('auto-generate');
+        Route::get('/print-view', [\App\Http\Controllers\PrintController::class, 'printView'])->name('print-view');
         Route::delete('/bulk-clear', [\App\Http\Controllers\TimetableController::class, 'bulkClear'])->name('bulk-clear');
     });
 });
