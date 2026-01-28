@@ -99,6 +99,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/exams', [ExamController::class, 'store'])->name('exams.store');
         Route::get('/exams/{exam}/enter-results', [ExamController::class, 'enterResults'])->name('exams.enter-results');
         Route::post('/exams/{exam}/results', [ExamController::class, 'addResults'])->name('exams.add-results');
+        Route::post('/exams/{exam}/import-results', [ExamController::class, 'importResults'])->name('exams.import-results');
         Route::delete('/exams/{exam}', [ExamController::class, 'destroy'])->name('exams.destroy');
     });
 
