@@ -51,7 +51,7 @@ class AllocationController extends Controller
             'success' => true,
             'data' => [
                 'grades' => $gradesQuery->get(),
-                'teachers' => Teacher::with('subjects')->orderBy('name')->get(),
+                'teachers' => Teacher::with('subjects')->orderBy('full_name')->get(),
                 'subjects' => Subject::orderBy('name')->get(),
             ]
         ]);
