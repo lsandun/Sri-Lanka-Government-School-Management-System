@@ -11,6 +11,7 @@ use App\Http\Controllers\AllocationController;
 use App\Http\Controllers\TimetableController;
 use App\Http\Controllers\PrintController;
 use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
@@ -46,6 +47,11 @@ Route::middleware('guest')->group(function () {
 Route::middleware(['auth'])->group(function () {
     // Dashboard
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+
+    // ============ PROFILE ============
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::patch('/profile', [ProfileController::class, 'updateProfile'])->name('profile.update');
+    Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->name('profile.password');
 
     Route::post('/logout', function (Request $request) {
         Auth::logout();
@@ -143,7 +149,7 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/batch-assign-grade', [AllocationController::class, 'batchAssignToGrade'])->name('batch-assign-grade');
             Route::post('/auto-assign-grade', [AllocationController::class, 'autoAssignGrade'])->name('auto-assign-grade');
             Route::post('/clear-grade', [AllocationController::class, 'clearGrade'])->name('clear-grade');
-            Route::post('/add-subject', [AllocationController::class, 'addSubject'])->name('add-subject');
+            Route::post('/add-subject', [AllocationController::class, 'addSubjectToGrade'])->name('add-subject');
             Route::post('/class', [AllocationController::class, 'storeClass'])->name('class.store');
             Route::put('/class/{id}', [AllocationController::class, 'updateClassName'])->name('class.update');
             Route::delete('/class/{id}', [AllocationController::class, 'deleteClass'])->name('class.delete');

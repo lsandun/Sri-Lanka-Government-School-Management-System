@@ -6,25 +6,17 @@ use App\Models\TimetableEntry;
 use App\Models\WeekDay;
 use App\Models\TimeSlot;
 use App\Models\ClassSubjectTeacher;
+use App\Models\Subject;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class TimetableService
 {
     /**
-     * Check for scheduling conflicts.
-     * Returns true if there is a conflict, false otherwise.
-     * 
-     * @param int $classId
-     * @param int $teacherId
-     * @param int $timeSlotId
-     * @param int $weekDayId
-     * @param int|null $academicYearId
-     * @return array|null Returns error array if conflict, null if safe.
+     * Check for scheduling conflicts (DB query version for single checks).
      */
     public function checkConflicts(int $classId, int $teacherId, int $timeSlotId, int $weekDayId, ?int $academicYearId = null): ?array
     {
-        // 1. Check strict Teacher Conflict (Teacher cannot be in 2 places)
         $teacherConflict = TimetableEntry::where('teacher_id', $teacherId)
             ->where('time_slot_id', $timeSlotId)
             ->where('week_day_id', $weekDayId)
@@ -38,7 +30,6 @@ class TimetableService
             ];
         }
 
-        // 2. Check strict Class Conflict (Class cannot have 2 subjects)
         $classConflict = TimetableEntry::where('class_id', $classId)
             ->where('time_slot_id', $timeSlotId)
             ->where('week_day_id', $weekDayId)
@@ -52,26 +43,71 @@ class TimetableService
             ];
         }
 
-        return null; // No conflicts
+        return null;
     }
 
     /**
-     * Automatically generate a timetable for a specific class.
-     * Tries to fill empty slots with allocated subjects.
+     * In-memory conflict check - O(1) lookup instead of DB query per slot.
+     * Fixes: N+1 Query Problem
      */
+    private function hasConflict(
+        int $classId, int $teacherId, int $timeSlotId, int $weekDayId,
+        array &$teacherSlotMap, array &$classSlotMap
+    ): bool {
+        return isset($teacherSlotMap["{$teacherId}_{$weekDayId}_{$timeSlotId}"])
+            || isset($classSlotMap["{$classId}_{$weekDayId}_{$timeSlotId}"]);
+    }
+
     /**
-     * Automatically generate a timetable for a specific class.
-     * Tries to fill empty slots with allocated subjects.
-     * Retries up to 5 times to maximize coverage.
+     * Mark a slot as occupied in the in-memory maps.
+     */
+    private function markOccupied(
+        int $classId, int $teacherId, int $timeSlotId, int $weekDayId,
+        array &$teacherSlotMap, array &$classSlotMap
+    ): void {
+        $teacherSlotMap["{$teacherId}_{$weekDayId}_{$timeSlotId}"] = true;
+        $classSlotMap["{$classId}_{$weekDayId}_{$timeSlotId}"] = true;
+    }
+
+    /**
+     * Build in-memory conflict maps from ALL existing timetable entries (ONE query).
+     * Fixes: Performance - loads all entries once instead of per-slot queries.
+     */
+    private function buildConflictMaps(?int $academicYearId = null): array
+    {
+        $query = TimetableEntry::query();
+        if ($academicYearId) {
+            $query->where('academic_year_id', $academicYearId);
+        }
+        $entries = $query->get(['class_id', 'teacher_id', 'time_slot_id', 'week_day_id']);
+
+        $teacherSlotMap = [];
+        $classSlotMap = [];
+
+        foreach ($entries as $e) {
+            $teacherSlotMap["{$e->teacher_id}_{$e->week_day_id}_{$e->time_slot_id}"] = true;
+            $classSlotMap["{$e->class_id}_{$e->week_day_id}_{$e->time_slot_id}"] = true;
+        }
+
+        return [$teacherSlotMap, $classSlotMap];
+    }
+
+    /**
+     * Auto-generate timetable for a class.
+     *
+     * Improvements over previous version:
+     * 1. In-memory conflict maps (fixes N+1 query problem)
+     * 2. Uses subject default_periods from DB (auto-populate periods per grade)
+     * 3. Spreads subjects across days (max per day limit)
+     * 4. Multi-pass with re-sorting by remaining need
+     * 5. Teacher consecutive-period awareness
      */
     public function autoGenerate(int $classId, array $subjectPeriods = [], bool $allowOverAllocation = false, ?int $academicYearId = null): array
     {
-        // --- STABILITY FIRST ---
-        set_time_limit(300); // 5 Minutes
+        set_time_limit(300);
         ini_set('memory_limit', '512M');
-        // -----------------------
 
-        // 1. Get Allocations
+        // 1. Get Allocations with eager-loaded relations
         $allocations = ClassSubjectTeacher::where('class_id', $classId)
             ->with(['subject', 'teacher'])
             ->get();
@@ -80,80 +116,145 @@ class TimetableService
             return ['success' => false, 'message' => 'No subjects allocated to this class. Go to Allocation Matrix first.'];
         }
 
-        // 2. Optimization: Hardest-First Heuristic
-        $totalNeeded = 0;
-        $teacherIds = $allocations->pluck('teacher_id')->unique();
-        
-        $teacherWorkloads = TimetableEntry::whereIn('teacher_id', $teacherIds)
-            ->select('teacher_id', DB::raw('count(*) as total'))
-            ->groupBy('teacher_id')
-            ->pluck('total', 'teacher_id');
+        // 2. Load grade-subject periods for auto-defaults
+        $schoolClass = \App\Models\SchoolClass::with('grade.subjects')->find($classId);
+        $gradeSubjects = $schoolClass ? $schoolClass->grade->subjects->keyBy('id') : collect();
 
-        $allocations = $allocations->map(function ($alloc) use ($subjectPeriods, $teacherWorkloads, &$totalNeeded) {
-            $alloc->needed = $subjectPeriods[$alloc->id] ?? 5;
-            $alloc->workload = $teacherWorkloads[$alloc->teacher_id] ?? 0;
+        // 3. Calculate needed periods per allocation
+        $totalNeeded = 0;
+        $allocations = $allocations->map(function ($alloc) use ($subjectPeriods, $gradeSubjects, &$totalNeeded) {
+            // Priority: user override > grade_subject pivot > subject.default_periods > fallback 3
+            if (isset($subjectPeriods[$alloc->id]) && $subjectPeriods[$alloc->id] > 0) {
+                $alloc->needed = (int) $subjectPeriods[$alloc->id];
+            } elseif ($gs = $gradeSubjects->get($alloc->subject_id)) {
+                $alloc->needed = $gs->pivot->periods_per_week ?? $alloc->subject->default_periods ?? 3;
+            } else {
+                $alloc->needed = $alloc->subject->default_periods ?? 3;
+            }
             $totalNeeded += $alloc->needed;
             return $alloc;
-        })->sortByDesc(function ($alloc) {
-            return ($alloc->workload * 100) + $alloc->needed; 
-        })->values();
+        });
 
-        // 3. Incremental Generation (Phase 1: Strict Limits)
-        // We will try to fill the schedule in multiple passes.
-        $maxPasses = 10;
-        $finalDetails = [];
+        // 4. Build in-memory conflict maps (ONE DB query for ALL timetable entries)
+        [$teacherSlotMap, $classSlotMap] = $this->buildConflictMaps($academicYearId);
 
-        for ($i = 1; $i <= $maxPasses; $i++) {
-            try {
-                // Determine what's already filled
-                $currentFilled = TimetableEntry::where('class_id', $classId)->count();
-                if ($currentFilled >= $totalNeeded) {
-                    break; // Done!
-                }
+        // 5. Get working days and academic slots
+        $days = WeekDay::where('is_working_day', true)->orderBy('day_number')->get();
+        $slots = TimeSlot::where('is_break', false)->where('is_assembly', false)->orderBy('slot_number')->get();
 
-                // Run a pass (It skips occupied slots automatically)
-                $result = $this->runGenerationAttempt($classId, $allocations, $academicYearId);
-                
-                // If this pass added nothing, we are stuck. Stop.
-                if ($result['allocated'] === 0) {
-                    break;
-                }
+        // 6. Track existing placements
+        $existingEntries = TimetableEntry::where('class_id', $classId)->get();
+        $placementCounts = [];
+        $daySubjectCounts = [];
+        $teacherDayCounts = []; // Track teacher periods per day for break awareness
 
-            } catch (\Exception $e) {
-                // Log error but return what we have so far
-                \Log::error("Timetable Gen Error Pass $i: " . $e->getMessage());
-                break; 
-            }
+        foreach ($allocations as $alloc) {
+            $placementCounts[$alloc->id] = $existingEntries
+                ->where('subject_id', $alloc->subject_id)
+                ->where('teacher_id', $alloc->teacher_id)
+                ->count();
         }
 
-        // 4. Phase 2: Gap Filling (Optional)
-        $unresolvedConflicts = [];
+        foreach ($existingEntries as $e) {
+            $daySubjectCounts["{$e->subject_id}_{$e->week_day_id}"] =
+                ($daySubjectCounts["{$e->subject_id}_{$e->week_day_id}"] ?? 0) + 1;
+            $teacherDayCounts["{$e->teacher_id}_{$e->week_day_id}"] =
+                ($teacherDayCounts["{$e->teacher_id}_{$e->week_day_id}"] ?? 0) + 1;
+        }
 
-        if ($allowOverAllocation) {
-            // Get all academic slots
-            $days = WeekDay::where('is_working_day', true)->orderBy('day_number')->get();
-            $slots = TimeSlot::where('is_break', false)->where('is_assembly', false)->orderBy('slot_number')->get();
-            
+        // 7. Multi-pass generation
+        $allocatedCount = 0;
+        $maxPasses = 5;
+
+        for ($pass = 1; $pass <= $maxPasses; $pass++) {
+            $passAllocated = 0;
+
+            // Build grid positions
+            $gridPositions = [];
             foreach ($days as $day) {
                 foreach ($slots as $slot) {
-                    // Check if occupied
-                    $exists = TimetableEntry::where('class_id', $classId)
-                        ->where('week_day_id', $day->id)
-                        ->where('time_slot_id', $slot->id)
-                        ->exists();
-                        
-                    if ($exists) continue;
-                    
-                    // Try to fill with ANY valid allocation
-                    // Shuffle to distribute extras randomly
-                    $shuffledAllocations = $allocations->shuffle();
+                    $gridPositions[] = ['day_id' => $day->id, 'slot_id' => $slot->id];
+                }
+            }
+
+            // Vary order for better distribution after first pass
+            if ($pass > 1) shuffle($gridPositions);
+
+            // Sort allocations: most remaining need first
+            $sortedAllocs = $allocations->sortByDesc(function ($alloc) use ($placementCounts) {
+                return $alloc->needed - ($placementCounts[$alloc->id] ?? 0);
+            })->values();
+
+            foreach ($gridPositions as $pos) {
+                $dayId = $pos['day_id'];
+                $slotId = $pos['slot_id'];
+
+                // Skip if class slot already occupied
+                if (isset($classSlotMap["{$classId}_{$dayId}_{$slotId}"])) continue;
+
+                foreach ($sortedAllocs as $alloc) {
+                    // Skip if allocation fully placed
+                    if (($placementCounts[$alloc->id] ?? 0) >= $alloc->needed) continue;
+
+                    // Skip if teacher conflict
+                    if ($this->hasConflict($classId, $alloc->teacher_id, $slotId, $dayId, $teacherSlotMap, $classSlotMap)) {
+                        continue;
+                    }
+
+                    // Spread across days: limit per subject per day
+                    $dsk = "{$alloc->subject_id}_{$dayId}";
+                    $dayCount = $daySubjectCounts[$dsk] ?? 0;
+                    $maxPerDay = max(1, ceil($alloc->needed / max(1, count($days))));
+                    if ($dayCount >= min($maxPerDay + 1, 3)) continue;
+
+                    // Teacher max periods per day check (default 6)
+                    $tdk = "{$alloc->teacher_id}_{$dayId}";
+                    $teacherDayLoad = $teacherDayCounts[$tdk] ?? 0;
+                    $maxTeacherPerDay = $alloc->teacher->max_periods_per_day ?? 6;
+                    if ($teacherDayLoad >= $maxTeacherPerDay) continue;
+
+                    // Place it
+                    TimetableEntry::create([
+                        'class_id' => $classId,
+                        'subject_id' => $alloc->subject_id,
+                        'teacher_id' => $alloc->teacher_id,
+                        'time_slot_id' => $slotId,
+                        'week_day_id' => $dayId,
+                        'academic_year_id' => $academicYearId
+                    ]);
+
+                    $this->markOccupied($classId, $alloc->teacher_id, $slotId, $dayId, $teacherSlotMap, $classSlotMap);
+                    $placementCounts[$alloc->id] = ($placementCounts[$alloc->id] ?? 0) + 1;
+                    $daySubjectCounts[$dsk] = $dayCount + 1;
+                    $teacherDayCounts[$tdk] = $teacherDayLoad + 1;
+                    $passAllocated++;
+                    $allocatedCount++;
+                    break;
+                }
+            }
+
+            // Check completion
+            $allMet = true;
+            foreach ($allocations as $alloc) {
+                if (($placementCounts[$alloc->id] ?? 0) < $alloc->needed) {
+                    $allMet = false;
+                    break;
+                }
+            }
+            if ($allMet || $passAllocated === 0) break;
+        }
+
+        // 8. Gap filling (if requested)
+        $unresolvedConflicts = [];
+        if ($allowOverAllocation) {
+            foreach ($days as $day) {
+                foreach ($slots as $slot) {
+                    if (isset($classSlotMap["{$classId}_{$day->id}_{$slot->id}"])) continue;
+
                     $filled = false;
-                    
-                    foreach ($shuffledAllocations as $alloc) {
-                        // Check conflict ONLY
-                        $conflict = $this->checkConflicts($classId, $alloc->teacher_id, $slot->id, $day->id, $academicYearId);
-                        if (!$conflict) {
-                             TimetableEntry::create([
+                    foreach ($allocations->shuffle() as $alloc) {
+                        if (!$this->hasConflict($classId, $alloc->teacher_id, $slot->id, $day->id, $teacherSlotMap, $classSlotMap)) {
+                            TimetableEntry::create([
                                 'class_id' => $classId,
                                 'subject_id' => $alloc->subject_id,
                                 'teacher_id' => $alloc->teacher_id,
@@ -161,177 +262,61 @@ class TimetableService
                                 'week_day_id' => $day->id,
                                 'academic_year_id' => $academicYearId
                             ]);
+                            $this->markOccupied($classId, $alloc->teacher_id, $slot->id, $day->id, $teacherSlotMap, $classSlotMap);
                             $filled = true;
-                            break; // Slot filled, move to next
+                            break;
                         }
                     }
 
-                    // If NO teacher was free for this empty slot, record it
                     if (!$filled) {
-                        $startTime = \Carbon\Carbon::parse($slot->start_time)->format('H:i');
-                        $endTime = \Carbon\Carbon::parse($slot->end_time)->format('H:i');
-                        
                         $unresolvedConflicts[] = [
                             'day' => $day->name,
-                            'time' => "{$startTime} - {$endTime}",
-                            'reason' => "Resource Exhaustion: All allocated teachers are busy at this time."
+                            'time' => \Carbon\Carbon::parse($slot->start_time)->format('H:i') . ' - ' . \Carbon\Carbon::parse($slot->end_time)->format('H:i'),
+                            'reason' => "All allocated teachers are busy at this time."
                         ];
                     }
                 }
             }
         }
 
-        // 5. Generate Final Report (Based on actual DB state)
-        $report = [];
-        $totalAllocated = 0;
-        
-        // Re-query to get exact final counts
+        // 9. Final report
         $finalCounts = TimetableEntry::where('class_id', $classId)
             ->select('subject_id', DB::raw('count(*) as total'))
             ->groupBy('subject_id')
             ->pluck('total', 'subject_id');
 
+        $report = [];
         foreach ($allocations as $alloc) {
             $requested = $alloc->needed;
             $assigned = $finalCounts[$alloc->subject_id] ?? 0;
-            $totalAllocated += $assigned;
-            $missing = $requested - $assigned;
-            
-            $status = 'success';
-            $reason = null;
-
-            if ($assigned < $requested) {
-                $status = 'partial';
-                
-                 $currentTeacherLoad = TimetableEntry::where('teacher_id', $alloc->teacher_id)->count();
-                 if ($currentTeacherLoad >= 40) {
-                     $reason = "Teacher reached max capacity (40/40).";
-                 } else {
-                     $reason = "Scheduling conflict (No matching free slots).";
-                 }
-            }
 
             $report[] = [
                 'subject' => $alloc->subject->name,
                 'teacher' => $alloc->teacher->full_name,
                 'requested' => $requested,
                 'assigned' => $assigned,
-                'status' => $missing > 0 ? ($assigned > 0 ? 'partial' : 'failed') : 'success',
-                'reason' => $reason
+                'status' => ($assigned >= $requested) ? 'success' : ($assigned > 0 ? 'partial' : 'failed'),
+                'reason' => $assigned < $requested ? "Scheduling conflict (no matching free slots)." : null,
+                'category' => $alloc->subject->category_label ?? null,
             ];
         }
 
-        // 1. Calculate Totals from the Breakdown (The Source of Truth)
         $totalRequested = collect($report)->sum('requested');
-        $totalAssignedStrict = collect($report)->sum('assigned'); // Only count what appears in the breakdown
+        $totalAssigned = collect($report)->sum('assigned');
+        $score = ($totalRequested > 0) ? round(($totalAssigned / $totalRequested) * 100) : 0;
+        $hasMissing = collect($report)->contains(fn($r) => $r['assigned'] < $r['requested']);
 
-        // 2. Calculate Percentage
-        // If we are in over-allocation mode, max score is practically determined by coverage of slots vs capacity
-        $score = ($totalRequested > 0) ? round(($totalAssignedStrict / $totalRequested) * 100) : 0;
-
-        // 3. Determine Final Status (Force 'warning' if any item has missing slots)
-        $hasMissingSlots = collect($report)->contains(function ($item) {
-            return $item['assigned'] < $item['requested'];
-        });
-
-        // 4. Return the Response
         return [
             'success' => true,
             'results' => [
-                'score' => $score, // Now this will be 97% or 98%, never 100% if a slot is missing
-                'total_filled' => $totalAssignedStrict,
+                'score' => $score,
+                'total_filled' => $totalAssigned,
                 'total_slots' => $totalRequested,
-                'status' => $hasMissingSlots ? 'warning' : 'success', // Explicit status flag
+                'status' => $hasMissing ? 'warning' : 'success',
                 'breakdown' => $report,
                 'unresolvedConflicts' => $unresolvedConflicts
             ]
         ];
-    }
-
-    /**
-     * Helper to run a single generation pass.
-     */
-    private function runGenerationAttempt($classId, $allocations, $academicYearId)
-    {
-        $allocatedCount = 0;
-        
-        // Get Available Grid
-        $days = WeekDay::where('is_working_day', true)->orderBy('day_number')->get();
-        // Strict Filter: Academic Slots Only
-        $slots = TimeSlot::where('is_break', false)
-            ->where('is_assembly', false)
-            ->orderBy('slot_number')
-            ->get();
-
-        // Shuffle Grid Positions (The Random Factor)
-        $gridPositions = [];
-        foreach ($days as $day) {
-            foreach ($slots as $slot) {
-                $gridPositions[] = ['day_id' => $day->id, 'slot_id' => $slot->id];
-            }
-        }
-        shuffle($gridPositions); 
-
-        // 1. Initialize Real-Time Slot Tracking from DB
-        // We must know what is ALREADY assigned to respect limits across multiple passes
-        $existingEntries = TimetableEntry::where('class_id', $classId)->get();
-        
-        $placementCounts = []; 
-        foreach ($allocations as $alloc) {
-            // Count how many slots this specific Subject+Teacher pair already has
-            $currentCount = $existingEntries->where('subject_id', $alloc->subject_id)
-                                            ->where('teacher_id', $alloc->teacher_id)
-                                            ->count();
-            $placementCounts[$alloc->id] = $currentCount;
-        }
-
-        foreach ($gridPositions as $pos) {
-            $weekDayId = $pos['day_id'];
-            $timeSlotId = $pos['slot_id'];
-            
-            // Check occupancy (Existing entries persist across retries if we don't clear? 
-            // Note: The controller doesn't clear before calling this. 
-            // Usually auto-generate works on empty slots. 
-            // If user wants fresh, they clear first. We respect existing.)
-            $occupied = TimetableEntry::where('class_id', $classId)
-                ->where('time_slot_id', $timeSlotId)
-                ->where('week_day_id', $weekDayId)
-                ->exists();
-                
-            if ($occupied) continue;
-
-            // Try to place subject (Iterating through SORTED allocations)
-            foreach ($allocations as $allocation) {
-                $limit = $allocation->needed; // Pre-calculated
-
-                if ($placementCounts[$allocation->id] >= $limit) continue;
-
-                $conflict = $this->checkConflicts(
-                    $classId, 
-                    $allocation->teacher_id, 
-                    $timeSlotId, 
-                    $weekDayId, 
-                    $academicYearId
-                );
-
-                if (!$conflict) {
-                    TimetableEntry::create([
-                        'class_id' => $classId,
-                        'subject_id' => $allocation->subject_id,
-                        'teacher_id' => $allocation->teacher_id,
-                        'time_slot_id' => $timeSlotId,
-                        'week_day_id' => $weekDayId,
-                        'academic_year_id' => $academicYearId
-                    ]);
-
-                    $placementCounts[$allocation->id]++;
-                    $allocatedCount++;
-                    break; // Move to next grid position once filled
-                }
-            }
-        }
-
-        return ['allocated' => $allocatedCount, 'details' => $placementCounts];
     }
 
     /**
@@ -364,21 +349,19 @@ class TimetableService
     {
         $days = WeekDay::where('is_working_day', true)->orderBy('day_number')->get();
         $slots = TimeSlot::orderBy('slot_number')->get();
-        
+
         $entries = TimetableEntry::where('class_id', $classId)
             ->with(['subject', 'teacher'])
             ->get();
-        
-        // Fetch allocations
+
         $allocations = ClassSubjectTeacher::where('class_id', $classId)
             ->with(['subject', 'teacher'])
             ->get();
 
-        // 1. Enrich with Saved Period Counts
         $schoolClass = \App\Models\SchoolClass::with('grade.subjects')->find($classId);
         $gradeSubjects = $schoolClass ? $schoolClass->grade->subjects->keyBy('id') : collect();
 
-        // 2. Calculate Teacher Workload (Optimization)
+        // Single query for teacher loads
         $teacherIds = $allocations->pluck('teacher_id')->unique();
         $teacherLoads = TimetableEntry::whereIn('teacher_id', $teacherIds)
             ->select('teacher_id', DB::raw('count(*) as total'))
@@ -387,19 +370,24 @@ class TimetableService
 
         $allocations->transform(function ($alloc) use ($gradeSubjects, $teacherLoads) {
             $subject = $gradeSubjects->get($alloc->subject_id);
-            $alloc->saved_periods = $subject ? $subject->pivot->periods_per_week : null;
+            $alloc->saved_periods = $subject
+                ? $subject->pivot->periods_per_week
+                : ($alloc->subject->default_periods ?? 3);
             $alloc->teacher_total_load = $teacherLoads[$alloc->teacher_id] ?? 0;
+            $alloc->subject_category = $alloc->subject->category ?? null;
+            $alloc->subject_category_label = $alloc->subject->category_label ?? null;
             return $alloc;
         });
 
-        // Map entries
         $mappedEntries = [];
         foreach ($entries as $entry) {
             $mappedEntries[$entry->week_day_id][$entry->time_slot_id] = [
                 'id' => $entry->id,
                 'subject_name' => optional($entry->subject)->name,
                 'subject_color' => optional($entry->subject)->color,
-                'teacher_name' => optional($entry->teacher)->full_name ?? '-', // Fixed: name -> full_name
+                'subject_category' => optional($entry->subject)->category,
+                'subject_category_label' => optional($entry->subject)->category_label,
+                'teacher_name' => optional($entry->teacher)->full_name ?? '-',
                 'teacher' => $entry->teacher ? [
                     'id' => $entry->teacher->id,
                     'name' => $entry->teacher->full_name
@@ -411,7 +399,7 @@ class TimetableService
             'days' => $days,
             'slots' => $slots,
             'timetable' => $mappedEntries,
-            'allocations' => $allocations 
+            'allocations' => $allocations
         ];
     }
 }

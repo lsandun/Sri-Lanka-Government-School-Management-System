@@ -37,8 +37,8 @@ const submit = () => {
             <div class="p-8 sm:p-10">
                 <!-- Header Text -->
                 <div class="mb-8 text-center">
-                    <h1 class="text-3xl font-bold text-[#2c5f2d] mb-2 font-sans tracking-tight">Welcome Back</h1>
-                    <p class="text-gray-500 text-sm">Please enter your details to sign in.</p>
+                    <h1 class="text-2xl font-bold text-[#2c5f2d] mb-1 font-sans tracking-tight">AM/Rajagalathanna MV</h1>
+                    <p class="text-gray-500 text-sm">School Management System - Sign In</p>
                 </div>
 
                 <div v-if="status" class="mb-4 font-medium text-sm text-green-600 bg-green-50 p-3 rounded-lg text-center">
@@ -142,7 +142,7 @@ const submit = () => {
             
             <div class="px-8 py-4 bg-gray-50 border-t border-gray-100 text-center">
                 <p class="text-xs text-gray-500">
-                    School Management System v1.0
+                    AM/Rajagalathanna Maha Vidyalaya - Padiyathalawa, Ampara
                 </p>
             </div>
         </div>

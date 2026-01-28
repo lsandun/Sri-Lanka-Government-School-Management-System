@@ -37,19 +37,19 @@ class TimetableController extends Controller
         // Use SchoolClass model if available. But the original logic used Allocation distinct.
         // Let's stick to Allocation for now to match the original intent, or switch to SchoolClass/Grade if better.
         // The original efficient query:
-        $availableClasses = Allocation::select('grade', 'class')
+        $availableClasses = Allocation::select('grade', 'class_name')
             ->distinct()
-            ->orderByRaw('CAST(grade AS UNSIGNED) ASC')
-            ->orderBy('class')
+            ->orderByRaw('CAST(grade AS INTEGER) ASC')
+            ->orderBy('class_name')
             ->get()
             ->map(function ($item) {
                 return [
                     'grade' => $item->grade,
-                    'class' => $item->class,
-                    'label' => "Grade {$item->grade}-{$item->class}",
+                    'class' => $item->class_name,
+                    'label' => "Grade {$item->grade} - {$item->class_name}",
                     'value' => [
                         'grade' => $item->grade,
-                        'class' => $item->class
+                        'class' => $item->class_name
                     ]
                 ];
             });
@@ -76,7 +76,7 @@ class TimetableController extends Controller
 
             if ($schoolClass) {
                  $allocations = Allocation::where('grade', $grade)
-                    ->where('class', $className)
+                    ->where('class_name', $className)
                     ->with('teacher')
                     ->orderBy('subject_name') // Assuming column is subject_name
                     ->get();

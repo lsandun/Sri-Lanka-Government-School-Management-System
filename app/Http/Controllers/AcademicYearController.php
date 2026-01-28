@@ -11,7 +11,7 @@ class AcademicYearController extends Controller
     public function index()
     {
         return Inertia::render('AcademicYear/Index', [
-            'years' => AcademicYear::orderByDesc('year')->orderByDesc('id')->get(),
+            'years' => AcademicYear::orderByDesc('id')->get(),
             'currentYear' => AcademicYear::current(),
         ]);
     }

@@ -470,14 +470,14 @@ const submit = () => {
                                      <!-- School Name -->
                                     <div>
                                         <label class="block text-sm font-bold text-gray-700 mb-1">School Name</label>
-                                        <input v-model="form.school_name" type="text" class="w-full rounded-lg border-gray-300 focus:border-[#2c5f2d] focus:ring-[#2c5f2d] shadow-sm transition-colors" placeholder="e.g. Royal College">
+                                        <input v-model="form.school_name" type="text" class="w-full rounded-lg border-gray-300 focus:border-[#2c5f2d] focus:ring-[#2c5f2d] shadow-sm transition-colors" placeholder="e.g. AM/Rajagalathanna Maha Vidyalaya">
                                         <div v-if="form.errors.school_name" class="text-red-500 text-xs mt-1">{{ form.errors.school_name }}</div>
                                     </div>
 
                                     <!-- Phone -->
                                     <div>
                                         <label class="block text-sm font-bold text-gray-700 mb-1">Phone Number</label>
-                                        <input v-model="form.school_phone" type="text" class="w-full rounded-lg border-gray-300 focus:border-[#2c5f2d] focus:ring-[#2c5f2d] shadow-sm transition-colors" placeholder="e.g. 011-2XXXXXX">
+                                        <input v-model="form.school_phone" type="text" class="w-full rounded-lg border-gray-300 focus:border-[#2c5f2d] focus:ring-[#2c5f2d] shadow-sm transition-colors" placeholder="e.g. 063-2270XXX">
                                     </div>
                                 </div>
                             </div>

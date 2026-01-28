@@ -17,8 +17,16 @@ class DatabaseSeeder extends Seeder
         User::factory()->create([
             'name' => 'Principal',
             'email' => 'admin@school.local',
-            'password' => Hash::make('password'),
+            'password' => Hash::make('admin123'),
             'role' => 'admin',
+            'is_active' => true,
+        ]);
+
+        User::factory()->create([
+            'name' => 'Assistant',
+            'email' => 'assistant@school.local',
+            'password' => Hash::make('assist123'),
+            'role' => 'assistant',
             'is_active' => true,
         ]);
 

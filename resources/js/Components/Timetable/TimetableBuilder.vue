@@ -2,15 +2,16 @@
 import { ref, computed, onMounted, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
 import axios from 'axios';
-import { 
-    CalendarIcon, 
-    TrashIcon, 
-    ArrowPathIcon, 
-    CheckCircleIcon, 
+import {
+    CalendarIcon,
+    TrashIcon,
+    ArrowPathIcon,
+    CheckCircleIcon,
     ExclamationTriangleIcon,
     PlusIcon,
     DocumentDuplicateIcon,
-    Square2StackIcon
+    Square2StackIcon,
+    BuildingLibraryIcon
 } from '@heroicons/vue/24/outline';
 import CopyTimetableModal from './CopyTimetableModal.vue';
 import { Menu, MenuButton, MenuItems, MenuItem } from '@headlessui/vue';
