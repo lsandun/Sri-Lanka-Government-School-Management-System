@@ -10,10 +10,10 @@ class SettingsSeeder extends Seeder
     public function run(): void
     {
         $settings = [
-            ['key' => 'school_name', 'value' => 'AM/Rajagalathenna Maha Vidyalaya'],
-            ['key' => 'school_address', 'value' => 'Rajagalathenna, Ampara'],
-            ['key' => 'school_logo', 'value' => null], // Path to logo
-            ['key' => 'school_phone', 'value' => '063-222XXXX'],
+            ['key' => 'school_name', 'value' => 'AM/Rajagalathanna Maha Vidyalaya'],
+            ['key' => 'school_address', 'value' => 'Rajagalathanna, Padiyathalawa, Ampara District, Eastern Province, Sri Lanka'],
+            ['key' => 'school_logo', 'value' => null],
+            ['key' => 'school_phone', 'value' => '063-2270XXX'],
             ['key' => 'school_timing_config', 'value' => json_encode([
                 'same_time_all_week' => true,
                 'global' => ['start' => '07:30', 'end' => '13:30'],

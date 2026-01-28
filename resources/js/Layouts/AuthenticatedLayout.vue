@@ -30,7 +30,7 @@ const navItems = computed(() => {
     return items;
 });
 
-const schoolName = usePage().props.app_settings?.school_name || 'School Admin';
+const schoolName = usePage().props.app_settings?.school_name || 'AM/Rajagalathanna MV';
 
 const flash = computed(() => usePage().props.flash);
 </script>
@@ -122,9 +122,9 @@ const flash = computed(() => usePage().props.flash);
                                 <p class="text-sm font-bold text-gray-900 truncate">{{ user.email }}</p>
                             </div>
                             
-                            <a href="#" class="block px-4 py-2.5 text-sm text-gray-700 hover:bg-green-50 hover:text-[#2c5f2d] transition-colors duration-150 flex items-center">
+                            <Link :href="route('profile.edit')" class="block px-4 py-2.5 text-sm text-gray-700 hover:bg-green-50 hover:text-[#2c5f2d] transition-colors duration-150 flex items-center">
                                 My Profile
-                            </a>
+                            </Link>
 
                             <div class="border-t border-gray-100 my-1"></div>
                             
