@@ -104,10 +104,23 @@ class ExamController extends Controller
             'results.*.student_id' => 'required|exists:students,id',
             'results.*.subject' => 'required|string',
             'results.*.marks' => 'nullable|numeric|min:0|max:100',
-            'results.*.grade_result' => 'nullable|string',
+            'results.*.grade' => 'nullable|string|in:A,B,C,S,W,F',
+            'is_grade_based' => 'boolean',
         ]);
 
+        $isGradeBased = $request->boolean('is_grade_based', false);
+
         foreach ($request->results as $result) {
+            if ($isGradeBased) {
+                // For O/L and A/L: Grade is entered directly
+                $grade = $result['grade'] ?? null;
+                $marks = $this->gradeToMarks($grade); // Convert grade to approximate marks for averages
+            } else {
+                // For term exams: Marks are entered, grade is calculated
+                $marks = $result['marks'] ?? null;
+                $grade = $this->calculateGrade($marks, $exam->type);
+            }
+
             ExamResult::updateOrCreate(
                 [
                     'exam_id' => $exam->id,
@@ -115,13 +128,107 @@ class ExamController extends Controller
                     'subject' => $result['subject'],
                 ],
                 [
-                    'marks' => $result['marks'] ?? null,
-                    'grade_result' => $result['grade_result'] ?? $this->calculateGrade($result['marks'] ?? null, $exam->type),
+                    'marks' => $marks,
+                    'grade_result' => $grade,
                 ]
             );
         }
 
         return back()->with('success', 'Results saved successfully.');
+    }
+
+    public function importResults(Request $request, Exam $exam)
+    {
+        $request->validate([
+            'file' => 'required|file|mimes:csv,txt',
+            'is_grade_based' => 'required',
+        ]);
+
+        $isGradeBased = $request->is_grade_based === '1';
+
+        $file = $request->file('file');
+        $content = file_get_contents($file->getRealPath());
+        $lines = array_filter(explode("\n", $content), fn($l) => trim($l));
+
+        if (count($lines) < 2) {
+            return response()->json(['success' => false, 'message' => 'CSV must have at least a header row and one data row.']);
+        }
+
+        $headers = str_getcsv($lines[0]);
+        $headers = array_map('trim', $headers);
+
+        // Find index number column
+        $indexCol = null;
+        foreach ($headers as $i => $h) {
+            if (stripos($h, 'index') !== false || stripos($h, 'number') !== false) {
+                $indexCol = $i;
+                break;
+            }
+        }
+
+        if ($indexCol === null) {
+            return response()->json(['success' => false, 'message' => 'Could not find Index Number column.']);
+        }
+
+        $imported = 0;
+        $errors = [];
+
+        for ($i = 1; $i < count($lines); $i++) {
+            $row = str_getcsv($lines[$i]);
+            if (count($row) < count($headers)) continue;
+
+            $indexNumber = trim($row[$indexCol]);
+            $student = Student::where('index_number', $indexNumber)->first();
+
+            if (!$student) {
+                $errors[] = "Student not found: {$indexNumber}";
+                continue;
+            }
+
+            // Process each subject column
+            foreach ($headers as $j => $header) {
+                if ($j === $indexCol) continue;
+
+                $subject = trim($header);
+                $value = trim($row[$j] ?? '');
+
+                if (empty($value) || $value === '-') continue;
+
+                if ($isGradeBased) {
+                    // Value should be A, B, C, S, W
+                    $grade = strtoupper($value);
+                    if (!in_array($grade, ['A', 'B', 'C', 'S', 'W', 'F'])) {
+                        continue;
+                    }
+                    $marks = $this->gradeToMarks($grade);
+                } else {
+                    // Value should be numeric
+                    if (!is_numeric($value)) continue;
+                    $marks = floatval($value);
+                    $grade = $this->calculateGrade($marks, $exam->type);
+                }
+
+                ExamResult::updateOrCreate(
+                    [
+                        'exam_id' => $exam->id,
+                        'student_id' => $student->id,
+                        'subject' => $subject,
+                    ],
+                    [
+                        'marks' => $marks,
+                        'grade_result' => $grade,
+                    ]
+                );
+                $imported++;
+            }
+        }
+
+        return response()->json([
+            'success' => true,
+            'imported' => $imported,
+            'errors' => $errors,
+            'message' => "Imported {$imported} results." . (count($errors) > 0 ? " Errors: " . count($errors) : ""),
+        ]);
     }
 
     public function enterResults(Exam $exam, Request $request)
@@ -176,6 +283,19 @@ class ExamController extends Controller
         if ($marks >= 55) return 'C';
         if ($marks >= 35) return 'S';
         return 'F';
+    }
+
+    private function gradeToMarks($grade)
+    {
+        // Convert grade to approximate marks for average calculations
+        return match ($grade) {
+            'A' => 85, // 75-100 midpoint approximation
+            'B' => 70, // 65-74 midpoint
+            'C' => 60, // 55-64 midpoint
+            'S' => 45, // 35-54 midpoint
+            'W', 'F' => 25, // Below 35
+            default => null,
+        };
     }
 
     private function getSubjectsForExam(Exam $exam)
