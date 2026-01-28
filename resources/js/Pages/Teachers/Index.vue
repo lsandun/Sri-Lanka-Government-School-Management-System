@@ -37,6 +37,54 @@ const getDesignationBadgeClass = (designation) => {
     };
     return classes[designation] || 'bg-blue-100 text-blue-800 border-blue-200';
 };
+
+// Print Options Modal
+const showPrintModal = ref(false);
+const reportType = ref('list');
+const availableColumns = [
+    { id: 'employee_id', label: 'Employee ID', checked: true },
+    { id: 'emp_number', label: 'Emp Number (Official)', checked: false },
+    { id: 'full_name', label: 'Full Name', checked: true },
+    { id: 'nic', label: 'NIC', checked: false },
+    { id: 'designation', label: 'Designation', checked: true },
+    { id: 'service_grade', label: 'Service Grade', checked: true },
+    { id: 'phone', label: 'Phone', checked: false },
+    { id: 'email', label: 'Email', checked: false },
+    { id: 'dob', label: 'Date of Birth', checked: false },
+    { id: 'appointment_date', label: 'Appointment Date', checked: true },
+    { id: 'date_joined_school', label: 'Date Joined School', checked: false },
+    { id: 'epf_no', label: 'EPF Number', checked: false },
+    { id: 'pension_no', label: 'Pension Number', checked: false },
+    { id: 'subject', label: 'Subjects', checked: true },
+    { id: 'gender', label: 'Gender', checked: false },
+];
+const selectedColumns = ref(availableColumns.filter(c => c.checked).map(c => c.id));
+
+const toggleColumn = (colId) => {
+    const idx = selectedColumns.value.indexOf(colId);
+    if (idx > -1) {
+        selectedColumns.value.splice(idx, 1);
+    } else {
+        selectedColumns.value.push(colId);
+    }
+};
+
+const generatePdf = () => {
+    const params = new URLSearchParams({
+        columns: selectedColumns.value.join(','),
+        report_type: reportType.value
+    }).toString();
+    window.open(route('teachers.pdf') + '?' + params, '_blank');
+    showPrintModal.value = false;
+};
+
+const selectAllColumns = () => {
+    selectedColumns.value = availableColumns.map(c => c.id);
+};
+
+const clearAllColumns = () => {
+    selectedColumns.value = ['full_name']; // Keep at least full name
+};
 </script>
 
 <template>
@@ -48,7 +96,7 @@ const getDesignationBadgeClass = (designation) => {
         </template>
 
         <div class="py-12 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            
+
             <!-- Breadcrumb -->
             <nav class="flex mb-4" aria-label="Breadcrumb">
                 <ol class="flex items-center space-x-2">
@@ -64,28 +112,27 @@ const getDesignationBadgeClass = (designation) => {
                     <h1 class="text-3xl font-bold text-gray-900 tracking-tight">Teachers & Staff</h1>
                     <p class="text-gray-500 mt-1">Manage official details, assignments, and profiles.</p>
                 </div>
-                
+
                 <div class="flex items-center gap-3">
                     <div class="relative">
-                        <input 
+                        <input
                             v-model="search"
-                            type="text" 
-                            placeholder="Search by name, ID, NIC..." 
+                            type="text"
+                            placeholder="Search by name, ID, NIC..."
                             class="pl-10 pr-4 py-2.5 border-gray-300 focus:border-[#2c5f2d] focus:ring-[#2c5f2d] rounded-xl shadow-sm text-sm w-64 transition-all"
                         >
                         <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                             <svg class="h-4 w-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
                         </div>
                     </div>
-                
-                    <a 
-                        :href="route('teachers.pdf')" 
-                        target="_blank"
+
+                    <button
+                        @click="showPrintModal = true"
                         class="inline-flex items-center px-4 py-2.5 bg-red-600 border border-transparent rounded-xl font-bold text-sm text-white uppercase tracking-wide hover:bg-red-700 active:bg-red-800 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 shadow-lg hover:shadow-xl transition-all duration-200 transform hover:-translate-y-0.5"
                     >
                         <svg class="w-5 h-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
-                        PDF
-                    </a>
+                        Print PDF
+                    </button>
 
                     <Link
                         v-if="isAdmin"
@@ -116,11 +163,11 @@ const getDesignationBadgeClass = (designation) => {
                                 <td class="px-8 py-5 whitespace-nowrap">
                                     <div class="flex items-center">
                                         <div class="flex-shrink-0 h-14 w-14 relative">
-                                            <img 
+                                            <img
                                                 v-if="teacher.photo_path"
                                                 :src="teacher.photo_path.startsWith('storage') ? '/' + teacher.photo_path : '/storage/' + teacher.photo_path"
                                                 class="h-14 w-14 rounded-full object-cover border-2 border-white shadow-md group-hover:scale-105 transition-transform duration-300"
-                                                alt="" 
+                                                alt=""
                                             />
                                             <div v-else class="h-14 w-14 rounded-full bg-gradient-to-br from-[#2c5f2d] to-green-600 flex items-center justify-center text-white font-bold border-2 border-white shadow-md text-xl group-hover:scale-105 transition-transform duration-300">
                                                 {{ teacher.full_name.charAt(0) }}
@@ -136,18 +183,19 @@ const getDesignationBadgeClass = (designation) => {
                                 </td>
                                 <td class="px-6 py-5 whitespace-nowrap">
                                     <div class="text-sm text-gray-900 font-medium">{{ teacher.employee_id }}</div>
+                                    <div v-if="teacher.emp_number" class="text-xs text-gray-500">Emp: {{ teacher.emp_number }}</div>
                                     <div class="text-xs text-gray-500">Joined {{ new Date(teacher.appointment_date).toLocaleDateString() }}</div>
                                 </td>
                                 <td class="px-6 py-5 whitespace-nowrap">
-                                    <span 
+                                    <span
                                         class="px-3 py-1 inline-flex text-xs leading-5 font-bold rounded-full border shadow-sm"
                                         :class="getDesignationBadgeClass(teacher.designation)"
                                     >
                                         {{ teacher.designation }}
                                     </span>
                                     <div v-if="teacher.subjects && teacher.subjects.length" class="mt-2 flex flex-wrap gap-1">
-                                        <span 
-                                            v-for="sub in teacher.subjects.slice(0, 3)" 
+                                        <span
+                                            v-for="sub in teacher.subjects.slice(0, 3)"
                                             :key="sub.id"
                                             class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium text-green-700 border border-green-100"
                                             :style="{ backgroundColor: sub.color || '#ecfdf5' }"
@@ -224,6 +272,85 @@ const getDesignationBadgeClass = (designation) => {
                         <div v-if="link.url === null" class="mr-1 mb-1 px-3 py-2 text-sm text-gray-400 border rounded-lg opacity-50">{{ link.label.replace('&laquo;', '').replace('&raquo;', '') }}</div>
                         <Link v-else :class="{ 'bg-[#2c5f2d] text-white border-[#2c5f2d] font-bold shadow-md': link.active, 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50 hover:text-[#2c5f2d]': !link.active }" class="mr-1 mb-1 px-3 py-2 text-sm border rounded-lg focus:outline-none transition-all duration-200" :href="link.url" v-html="link.label" />
                     </template>
+                </div>
+            </div>
+        </div>
+
+        <!-- Print Options Modal -->
+        <div v-if="showPrintModal" class="fixed inset-0 z-[100] overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+            <div class="fixed inset-0 bg-gray-900 bg-opacity-75 transition-opacity backdrop-blur-sm" @click="showPrintModal = false"></div>
+
+            <div class="flex min-h-full items-center justify-center p-4 text-center sm:p-0">
+                <div class="relative transform overflow-hidden rounded-2xl bg-white text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-lg border border-gray-200">
+                    <div class="bg-white px-6 pb-4 pt-5">
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="text-lg font-bold text-gray-900">Print Options</h3>
+                            <button @click="showPrintModal = false" class="text-gray-400 hover:text-gray-600">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                            </button>
+                        </div>
+
+                        <!-- Report Type Selection -->
+                        <div class="mb-6">
+                            <label class="block text-sm font-bold text-gray-700 mb-3">Report Type</label>
+                            <div class="flex gap-4">
+                                <label class="flex items-center cursor-pointer">
+                                    <input type="radio" v-model="reportType" value="list" class="w-4 h-4 text-[#2c5f2d] border-gray-300 focus:ring-[#2c5f2d]">
+                                    <span class="ml-2 text-sm text-gray-700">Staff Directory</span>
+                                </label>
+                                <label class="flex items-center cursor-pointer">
+                                    <input type="radio" v-model="reportType" value="signature" class="w-4 h-4 text-[#2c5f2d] border-gray-300 focus:ring-[#2c5f2d]">
+                                    <span class="ml-2 text-sm text-gray-700">Signature Sheet</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Column Selection -->
+                        <div class="mb-4">
+                            <div class="flex items-center justify-between mb-3">
+                                <label class="block text-sm font-bold text-gray-700">Select Columns</label>
+                                <div class="flex gap-2">
+                                    <button @click="selectAllColumns" class="text-xs text-[#2c5f2d] hover:underline">Select All</button>
+                                    <span class="text-gray-300">|</span>
+                                    <button @click="clearAllColumns" class="text-xs text-gray-500 hover:underline">Clear</button>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2 max-h-60 overflow-y-auto p-2 border border-gray-200 rounded-lg">
+                                <label
+                                    v-for="col in availableColumns"
+                                    :key="col.id"
+                                    class="flex items-center p-2 rounded-lg hover:bg-gray-50 cursor-pointer transition-colors"
+                                    :class="{ 'bg-green-50 border border-green-200': selectedColumns.includes(col.id) }"
+                                >
+                                    <input
+                                        type="checkbox"
+                                        :checked="selectedColumns.includes(col.id)"
+                                        @change="toggleColumn(col.id)"
+                                        class="w-4 h-4 text-[#2c5f2d] border-gray-300 rounded focus:ring-[#2c5f2d]"
+                                    >
+                                    <span class="ml-2 text-sm text-gray-700">{{ col.label }}</span>
+                                </label>
+                            </div>
+                            <p class="text-xs text-gray-400 mt-2">{{ selectedColumns.length }} columns selected</p>
+                        </div>
+                    </div>
+
+                    <div class="bg-gray-50 px-6 py-4 flex justify-end gap-3 border-t border-gray-100">
+                        <button
+                            @click="showPrintModal = false"
+                            class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            @click="generatePdf"
+                            :disabled="selectedColumns.length === 0"
+                            class="px-4 py-2 text-sm font-bold text-white bg-red-600 rounded-lg hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center"
+                        >
+                            <svg class="w-4 h-4 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                            Generate PDF
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>

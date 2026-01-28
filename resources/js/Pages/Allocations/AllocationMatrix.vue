@@ -220,6 +220,27 @@ const addSubject = async () => {
     }
 };
 
+const removeSubject = async (subjectId, subjectName) => {
+    if (!confirm(`Remove "${subjectName}" from this Grade?\n\nThis will also delete:\n- All teacher allocations for this subject\n- All timetable entries for this subject\n\nThis action cannot be undone.`)) return;
+
+    loading.value = true;
+    try {
+        const res = await axios.delete(route('allocations.remove-subject'), {
+            data: {
+                subject_id: subjectId,
+                grade_id: selectedGradeId.value
+            }
+        });
+        alert(res.data.message);
+        fetchMatrix(); // Refresh to remove subject
+    } catch (error) {
+        console.error("Remove subject failed", error);
+        alert("Failed to remove subject.");
+    } finally {
+        loading.value = false;
+    }
+};
+
 const printMatrix = () => {
     window.print();
 };
@@ -358,15 +379,23 @@ const printMatrix = () => {
                         </thead>
                         <tbody class="divide-y divide-gray-100">
                             <tr v-for="row in matrixData.matrix" :key="row.subject_id" class="group hover:bg-gray-50/60 transition-colors duration-150 print:hover:bg-transparent">
-                                
+
                                 <!-- Sticky Left Subject Column -->
                                 <td class="sticky left-0 z-10 bg-white group-hover:bg-gray-50/60 p-3 text-sm font-medium text-gray-900 border-r border-gray-200 shadow-[2px_0_5px_rgba(0,0,0,0.03)] print:static print:shadow-none print:border-black print:border">
-                                     <div class="flex items-center gap-3">
+                                     <div class="flex items-center gap-3 relative">
                                         <div class="flex-shrink-0 w-2 h-8 rounded-full shadow-sm print:border print:border-black print:bg-gray-300" :style="{ backgroundColor: row.color || '#cbd5e1' }"></div>
-                                        <div class="flex flex-col">
+                                        <div class="flex flex-col flex-1">
                                             <span class="font-semibold text-gray-800">{{ row.subject_name }}</span>
                                             <span class="text-[10px] text-gray-400 font-mono tracking-wider">{{ row.subject_code }}</span>
                                         </div>
+                                        <!-- Delete Subject Button (Hover) -->
+                                        <button
+                                            @click="removeSubject(row.subject_id, row.subject_name)"
+                                            class="opacity-0 group-hover:opacity-100 p-1.5 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all print:hidden"
+                                            title="Remove Subject from this Grade"
+                                        >
+                                            <TrashIcon class="h-4 w-4" />
+                                        </button>
                                      </div>
                                 </td>
                                 

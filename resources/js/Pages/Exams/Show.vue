@@ -46,9 +46,19 @@ const gradeColors = {
                     <h2 class="text-xl font-bold text-gray-800 mt-2">{{ exam.name }}</h2>
                     <p class="text-sm text-gray-500">{{ typeLabels[exam.type] }} | {{ exam.year }}{{ exam.term ? ` - Term ${exam.term}` : '' }}</p>
                 </div>
-                <Link v-if="isAdmin" :href="route('exams.enter-results', exam.id)" class="px-4 py-2 bg-[#2c5f2d] text-white rounded-xl text-sm font-bold hover:bg-[#1e4420]">
-                    Enter / Edit Results
-                </Link>
+                <div class="flex gap-3">
+                    <a
+                        :href="route('exams.pdf', exam.id) + '?include_analysis=1'"
+                        target="_blank"
+                        class="px-4 py-2 bg-red-600 text-white rounded-xl text-sm font-bold hover:bg-red-700 inline-flex items-center"
+                    >
+                        <svg class="w-4 h-4 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                        Export PDF
+                    </a>
+                    <Link v-if="isAdmin" :href="route('exams.enter-results', exam.id)" class="px-4 py-2 bg-[#2c5f2d] text-white rounded-xl text-sm font-bold hover:bg-[#1e4420]">
+                        Enter / Edit Results
+                    </Link>
+                </div>
             </div>
 
             <!-- Summary Cards -->
