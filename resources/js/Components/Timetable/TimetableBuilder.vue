@@ -299,12 +299,30 @@ const autoGenerate = async () => {
                         :key="alloc.id"
                         draggable="true"
                         @dragstart="onDragStart($event, alloc)"
-                        class="p-2 bg-white border border-gray-200 rounded-lg cursor-grab hover:shadow-md hover:border-green-300 transition-all group relative border-l-4 border-l-transparent hover:border-l-[#2d5a2d] flex items-center gap-2"
-                         :class="{'opacity-50': draggingItem?.id === alloc.id}"
+                        class="p-2 bg-white border border-gray-200 rounded-lg cursor-grab hover:shadow-md hover:border-green-300 transition-all group relative border-l-4 flex items-center gap-2"
+                         :class="[
+                             draggingItem?.id === alloc.id ? 'opacity-50' : '',
+                             alloc.subject_category === 'basket_1' ? 'border-l-purple-500' :
+                             alloc.subject_category === 'basket_2' ? 'border-l-pink-500' :
+                             alloc.subject_category === 'basket_3' ? 'border-l-cyan-500' :
+                             alloc.subject_category?.startsWith('al_') ? 'border-l-emerald-500' :
+                             'border-l-blue-400'
+                         ]"
                     >
                         <div class="flex-1 min-w-0">
                             <div class="flex justify-between items-center mb-1">
                                 <span class="font-bold text-gray-800 text-xs truncate" :title="alloc.subject?.name">{{ alloc.subject?.name }}</span>
+                            </div>
+                            <!-- Category Badge for basket subjects -->
+                            <div v-if="alloc.subject_category && alloc.subject_category.startsWith('basket')" class="mb-1">
+                                <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full"
+                                    :class="{
+                                        'bg-purple-100 text-purple-700': alloc.subject_category === 'basket_1',
+                                        'bg-pink-100 text-pink-700': alloc.subject_category === 'basket_2',
+                                        'bg-cyan-100 text-cyan-700': alloc.subject_category === 'basket_3',
+                                    }">
+                                    {{ alloc.subject_category === 'basket_1' ? 'Basket I' : alloc.subject_category === 'basket_2' ? 'Basket II' : 'Basket III' }}
+                                </span>
                             </div>
                             <div class="flex justify-between items-center mt-1">
                                 <span class="text-[10px] bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded-full block w-fit truncate max-w-[120px]">
@@ -480,14 +498,32 @@ const autoGenerate = async () => {
                                         @dragover.prevent
                                         @drop="onDrop($event, day, slot)"
                                     >
-                                        <div v-if="gridMap[day.id]?.[slot.id]" 
-                                            class="h-full w-full bg-white border border-l-4 border-gray-200 border-l-blue-500 rounded-md shadow-sm p-1.5 group hover:shadow-md transition-all flex flex-col justify-between"
+                                        <div v-if="gridMap[day.id]?.[slot.id]"
+                                            class="h-full w-full bg-white border border-l-4 border-gray-200 rounded-md shadow-sm p-1.5 group hover:shadow-md transition-all flex flex-col justify-between"
+                                            :class="{
+                                                'border-l-purple-500': gridMap[day.id][slot.id].subject_category === 'basket_1',
+                                                'border-l-pink-500': gridMap[day.id][slot.id].subject_category === 'basket_2',
+                                                'border-l-cyan-500': gridMap[day.id][slot.id].subject_category === 'basket_3',
+                                                'border-l-blue-500': !gridMap[day.id][slot.id].subject_category || gridMap[day.id][slot.id].subject_category === 'core',
+                                                'border-l-emerald-500': gridMap[day.id][slot.id].subject_category?.startsWith('al_'),
+                                            }"
                                             :title="`Subject: ${gridMap[day.id][slot.id].subject_name} | Teacher: ${gridMap[day.id][slot.id].teacher?.name || gridMap[day.id][slot.id].teacher_name}`"
                                         >
                                             <div class="flex justify-between items-start">
-                                                <span class="text-xs font-bold text-gray-800 line-clamp-2 leading-tight">
-                                                    {{ gridMap[day.id][slot.id].subject_name }}
-                                                </span>
+                                                <div class="min-w-0">
+                                                    <span class="text-xs font-bold text-gray-800 line-clamp-2 leading-tight block">
+                                                        {{ gridMap[day.id][slot.id].subject_name }}
+                                                    </span>
+                                                    <span v-if="gridMap[day.id][slot.id].subject_category?.startsWith('basket')"
+                                                        class="text-[8px] font-bold mt-0.5 inline-block px-1 py-0 rounded"
+                                                        :class="{
+                                                            'bg-purple-100 text-purple-600': gridMap[day.id][slot.id].subject_category === 'basket_1',
+                                                            'bg-pink-100 text-pink-600': gridMap[day.id][slot.id].subject_category === 'basket_2',
+                                                            'bg-cyan-100 text-cyan-600': gridMap[day.id][slot.id].subject_category === 'basket_3',
+                                                        }">
+                                                        {{ gridMap[day.id][slot.id].subject_category === 'basket_1' ? 'Cat. I' : gridMap[day.id][slot.id].subject_category === 'basket_2' ? 'Cat. II' : 'Cat. III' }}
+                                                    </span>
+                                                </div>
                                                 <button @click="removeEntry(gridMap[day.id][slot.id])" class="opacity-0 group-hover:opacity-100 text-red-500 hover:bg-red-50 rounded p-0.5 flex-shrink-0 ml-1">
                                                     <TrashIcon class="w-3 h-3"/>
                                                 </button>
