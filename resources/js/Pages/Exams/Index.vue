@@ -51,7 +51,7 @@ const typeColors = { term: 'bg-blue-100 text-blue-700', ol: 'bg-purple-100 text-
                             <td class="px-6 py-4 text-sm text-gray-600">{{ exam.results_count || 0 }} entries</td>
                             <td class="px-6 py-4 text-right space-x-2">
                                 <Link :href="route('exams.show', exam.id)" class="text-xs font-bold text-[#2c5f2d] hover:underline">View</Link>
-                                <Link v-if="isAdmin" :href="route('exams.enter-results', exam.id)" class="text-xs font-bold text-blue-600 hover:underline">Enter Results</Link>
+                                <Link v-if="isAdmin" :href="route('exams.enter-results', exam.id)" class="text-xs font-bold text-blue-600 hover:underline">Enter/Import</Link>
                             </td>
                         </tr>
                         <tr v-if="!exams?.data?.length">

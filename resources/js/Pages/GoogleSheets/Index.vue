@@ -203,26 +203,35 @@ const statusColors = {
                         <table class="text-xs">
                             <tr class="font-bold text-amber-800">
                                 <td class="px-2 py-1 border">Employee ID</td>
+                                <td class="px-2 py-1 border bg-green-50 text-green-700">Emp Number</td>
                                 <td class="px-2 py-1 border">Full Name</td>
                                 <td class="px-2 py-1 border">NIC</td>
                                 <td class="px-2 py-1 border">Gender</td>
                                 <td class="px-2 py-1 border">Phone</td>
                                 <td class="px-2 py-1 border">Designation</td>
                                 <td class="px-2 py-1 border">Service Grade</td>
+                                <td class="px-2 py-1 border">EPF No</td>
+                                <td class="px-2 py-1 border">Pension No</td>
                                 <td class="px-2 py-1 border">Subjects</td>
                             </tr>
                             <tr class="text-gray-500 italic">
                                 <td class="px-2 py-1 border">EMP-0001</td>
+                                <td class="px-2 py-1 border bg-green-50">E12345</td>
                                 <td class="px-2 py-1 border">Mr. A. Perera</td>
                                 <td class="px-2 py-1 border">901234567V</td>
                                 <td class="px-2 py-1 border">Male</td>
                                 <td class="px-2 py-1 border">0771234567</td>
                                 <td class="px-2 py-1 border">Teacher</td>
                                 <td class="px-2 py-1 border">2-I</td>
+                                <td class="px-2 py-1 border">EPF001</td>
+                                <td class="px-2 py-1 border">PEN001</td>
                                 <td class="px-2 py-1 border">Mathematics, Science</td>
                             </tr>
                         </table>
                     </div>
+                    <p class="text-xs text-green-600 mt-1">
+                        <strong>Emp Number</strong> = Official Government Employee Number (අනු අංකය)
+                    </p>
                 </div>
             </div>
 

@@ -294,13 +294,16 @@ const typeLabels = { term: 'Term Exam', ol: 'O/L Exam', al: 'A/L Exam' };
 
                         <!-- Instructions -->
                         <div class="mb-4 p-4 bg-blue-50 rounded-lg border border-blue-100">
-                            <p class="text-sm font-bold text-blue-800 mb-2">CSV Format Instructions:</p>
+                            <p class="text-sm font-bold text-blue-800 mb-2">CSV Format Instructions (Sri Lankan DOE Standard):</p>
                             <p class="text-xs text-blue-700 mb-2">
-                                First column should be <strong>Index Number</strong>, followed by subject columns.
+                                First column: <strong>Index Number</strong> (or Admission No, Reg No), followed by subject columns.
                             </p>
                             <div class="text-xs text-blue-600 font-mono bg-blue-100 p-2 rounded overflow-x-auto">
-                                <div v-if="isGradeBased">Index Number,Mathematics,Sinhala,English,Science<br>STU-001,A,B,C,S<br>STU-002,B,A,B,A</div>
+                                <div v-if="isGradeBased">Index Number,Mathematics,Sinhala,English,Science<br>STU-001,A,B,C,S<br>STU-002,B,A,W,A<br>STU-003,C,S,AB,B</div>
                                 <div v-else>Index Number,Mathematics,Sinhala,English,Science<br>STU-001,85,72,68,78<br>STU-002,92,88,75,80</div>
+                            </div>
+                            <div v-if="isGradeBased" class="mt-2 text-xs text-blue-700">
+                                <strong>Supported Grades:</strong> A, B, C, S, W (or F), AB (Absent)
                             </div>
                         </div>
 
