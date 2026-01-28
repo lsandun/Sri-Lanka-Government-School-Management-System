@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\GoogleSheetConfig;
 use App\Models\Student;
 use App\Models\Teacher;
+use App\Models\Subject;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -121,6 +122,121 @@ class GoogleSheetController extends Controller
         return back()->with('success', 'Configuration removed.');
     }
 
+    /**
+     * Export students or teachers as CSV download.
+     */
+    public function export(Request $request)
+    {
+        $type = $request->input('type', 'students');
+
+        if ($type === 'students') {
+            $students = Student::orderBy('grade')->orderBy('class')->orderBy('index_number')->get();
+            $headers = ['Index Number', 'Full Name', 'Gender', 'Grade', 'Class', 'Date of Birth', 'Parent Name', 'Contact', 'Address', 'Admission Date', 'Status'];
+            $rows = $students->map(fn($s) => [
+                $s->index_number, $s->full_name, $s->gender, $s->grade, $s->class,
+                $s->dob, $s->parent_name, $s->contact_number, $s->address, $s->admission_date, $s->status,
+            ]);
+            $filename = 'students_export_' . date('Y-m-d') . '.csv';
+        } else {
+            $teachers = Teacher::with('subjects')->orderBy('full_name')->get();
+            $headers = ['Employee ID', 'Full Name', 'NIC', 'Gender', 'Phone', 'Designation', 'Service Grade', 'Subjects', 'Status'];
+            $rows = $teachers->map(fn($t) => [
+                $t->employee_id, $t->full_name, $t->nic, $t->gender, $t->phone,
+                $t->designation, $t->service_grade,
+                $t->subjects->pluck('name')->implode(', '),
+                $t->status,
+            ]);
+            $filename = 'teachers_export_' . date('Y-m-d') . '.csv';
+        }
+
+        return $this->downloadCsv($filename, $headers, $rows->toArray());
+    }
+
+    /**
+     * Download a sample template CSV with example data.
+     */
+    public function downloadTemplate(Request $request)
+    {
+        $type = $request->input('type', 'students');
+
+        if ($type === 'students') {
+            $headers = ['Index Number', 'Full Name', 'Gender', 'Grade', 'Class', 'Parent Name', 'Contact', 'Address', 'Admission Date'];
+            $sampleRows = [
+                ['STU-00001', 'Kamal Perera', 'Male', '6', '6-A', 'Nimal Perera', '0771234567', 'Rajagalathanna, Padiyathalawa', '2020-01-15'],
+                ['STU-00002', 'Sanduni Silva', 'Female', '6', '6-A', 'Anura Silva', '0769876543', 'Padiyathalawa Town, Ampara', '2020-01-15'],
+                ['STU-00003', 'Dinesh Bandara', 'Male', '7', '7-B', 'Sunil Bandara', '0712345678', 'Uhana, Ampara', '2019-01-20'],
+                ['STU-00004', 'Hiruni Jayawardena', 'Female', '7', '7-B', 'Mahesh Jayawardena', '0751122334', 'Dehiattakandiya, Ampara', '2019-01-20'],
+                ['STU-00005', 'Lakmal Fernando', 'Male', '8', '8-C', 'Chandana Fernando', '0789988776', 'Ampara Town', '2018-02-01'],
+            ];
+            $filename = 'student_template.csv';
+        } else {
+            $headers = ['Employee ID', 'Full Name', 'NIC', 'Gender', 'Phone', 'Designation', 'Service Grade', 'Subjects'];
+            $sampleRows = [
+                ['EMP-0001', 'Mr. Anura Perera', '851234567V', 'Male', '0771234567', 'Teacher', '2-I', 'Mathematics, Combined Mathematics'],
+                ['EMP-0002', 'Mrs. Kumari Silva', '882345678V', 'Female', '0769876543', 'Teacher', '2-II', 'Mathematics, Science'],
+                ['EMP-0003', 'Ms. Fathima Azwer', '901234567V', 'Female', '0712345678', 'Teacher', '2-II', 'English Language, General English'],
+                ['EMP-0004', 'Mr. Kasun Dias', '881122334V', 'Male', '0751122334', 'Teacher', '3-I', 'Art, Dancing'],
+                ['EMP-0005', 'Mrs. Ranjani Kumari', '791234567V', 'Female', '0789988776', 'Teacher', '2-II', 'History, Civic Education'],
+            ];
+            $filename = 'teacher_template.csv';
+        }
+
+        return $this->downloadCsv($filename, $headers, $sampleRows);
+    }
+
+    /**
+     * Upload a CSV file and import data.
+     */
+    public function upload(Request $request)
+    {
+        $request->validate([
+            'file' => 'required|file|mimes:csv,txt|max:5120',
+            'data_type' => 'required|in:students,teachers',
+        ]);
+
+        try {
+            $csv = file_get_contents($request->file('file')->getRealPath());
+            $rows = $this->parseCsv($csv);
+
+            if (empty($rows)) {
+                return back()->withErrors(['file' => 'No data found in the uploaded file.']);
+            }
+
+            $headers = array_shift($rows);
+            $imported = 0;
+
+            if ($request->data_type === 'students') {
+                $imported = $this->importStudents($rows, $headers, null);
+            } elseif ($request->data_type === 'teachers') {
+                $imported = $this->importTeachers($rows, $headers, null);
+            }
+
+            return back()->with('success', "Successfully imported {$imported} records from uploaded file.");
+        } catch (\Exception $e) {
+            Log::error('CSV upload failed: ' . $e->getMessage());
+            return back()->withErrors(['file' => 'Import failed: ' . $e->getMessage()]);
+        }
+    }
+
+    private function downloadCsv(string $filename, array $headers, array $rows)
+    {
+        $callback = function () use ($headers, $rows) {
+            $file = fopen('php://output', 'w');
+            // UTF-8 BOM for Excel compatibility
+            fprintf($file, chr(0xEF) . chr(0xBB) . chr(0xBF));
+            fputcsv($file, $headers);
+            foreach ($rows as $row) {
+                fputcsv($file, $row);
+            }
+            fclose($file);
+        };
+
+        return response()->stream($callback, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+        ]);
+    }
+
     private function parseCsv($csv)
     {
         $rows = [];
@@ -175,7 +291,7 @@ class GoogleSheetController extends Controller
             $empId = $data[$mapping['employee_id'] ?? 'Employee ID'] ?? null;
             if (!$empId) continue;
 
-            Teacher::updateOrCreate(
+            $teacher = Teacher::updateOrCreate(
                 ['employee_id' => trim($empId)],
                 [
                     'full_name' => trim($data[$mapping['full_name'] ?? 'Full Name'] ?? ''),
@@ -187,6 +303,17 @@ class GoogleSheetController extends Controller
                     'status' => 'Active',
                 ]
             );
+
+            // Handle Subjects column - link via teacher_subject pivot
+            $subjectsStr = trim($data[$mapping['subjects'] ?? 'Subjects'] ?? '');
+            if ($subjectsStr) {
+                $subjectNames = array_map('trim', explode(',', $subjectsStr));
+                $subjectIds = Subject::whereIn('name', $subjectNames)->pluck('id')->toArray();
+                if (!empty($subjectIds)) {
+                    $teacher->subjects()->syncWithoutDetaching($subjectIds);
+                }
+            }
+
             $imported++;
         }
 
@@ -230,6 +357,7 @@ class GoogleSheetController extends Controller
             'designation' => ['designation', 'position'],
             'service_grade' => ['grade', 'service grade'],
             'gender' => ['gender', 'sex'],
+            'subjects' => ['subjects', 'subject', 'teaching subjects'],
         ];
 
         foreach ($synonyms as $field => $terms) {
