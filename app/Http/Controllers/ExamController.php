@@ -139,96 +139,156 @@ class ExamController extends Controller
 
     public function importResults(Request $request, Exam $exam)
     {
-        $request->validate([
-            'file' => 'required|file|mimes:csv,txt',
-            'is_grade_based' => 'required',
-        ]);
+        try {
+            $request->validate([
+                'file' => 'required|file|mimes:csv,txt',
+                'is_grade_based' => 'required',
+            ]);
 
-        $isGradeBased = $request->is_grade_based === '1';
+            $isGradeBased = $request->is_grade_based === '1';
 
-        $file = $request->file('file');
-        $content = file_get_contents($file->getRealPath());
-        $lines = array_filter(explode("\n", $content), fn($l) => trim($l));
+            $file = $request->file('file');
+            $content = file_get_contents($file->getRealPath());
 
-        if (count($lines) < 2) {
-            return response()->json(['success' => false, 'message' => 'CSV must have at least a header row and one data row.']);
-        }
+            // Handle BOM and normalize line endings
+            $content = preg_replace('/^\xEF\xBB\xBF/', '', $content);
+            $content = str_replace(["\r\n", "\r"], "\n", $content);
+            $lines = array_filter(explode("\n", $content), fn($l) => trim($l));
 
-        $headers = str_getcsv($lines[0]);
-        $headers = array_map('trim', $headers);
-
-        // Find index number column
-        $indexCol = null;
-        foreach ($headers as $i => $h) {
-            if (stripos($h, 'index') !== false || stripos($h, 'number') !== false) {
-                $indexCol = $i;
-                break;
-            }
-        }
-
-        if ($indexCol === null) {
-            return response()->json(['success' => false, 'message' => 'Could not find Index Number column.']);
-        }
-
-        $imported = 0;
-        $errors = [];
-
-        for ($i = 1; $i < count($lines); $i++) {
-            $row = str_getcsv($lines[$i]);
-            if (count($row) < count($headers)) continue;
-
-            $indexNumber = trim($row[$indexCol]);
-            $student = Student::where('index_number', $indexNumber)->first();
-
-            if (!$student) {
-                $errors[] = "Student not found: {$indexNumber}";
-                continue;
+            if (count($lines) < 2) {
+                return response()->json(['success' => false, 'message' => 'CSV must have at least a header row and one data row.']);
             }
 
-            // Process each subject column
-            foreach ($headers as $j => $header) {
-                if ($j === $indexCol) continue;
+            $headers = str_getcsv($lines[0]);
+            $headers = array_map('trim', $headers);
 
-                $subject = trim($header);
-                $value = trim($row[$j] ?? '');
+            // Find index number column (more flexible matching)
+            $indexCol = null;
+            foreach ($headers as $i => $h) {
+                $headerLower = strtolower($h);
+                if (str_contains($headerLower, 'index') ||
+                    str_contains($headerLower, 'admission') ||
+                    str_contains($headerLower, 'student id') ||
+                    str_contains($headerLower, 'reg') ||
+                    $headerLower === 'no' || $headerLower === 'no.') {
+                    $indexCol = $i;
+                    break;
+                }
+            }
 
-                if (empty($value) || $value === '-') continue;
+            if ($indexCol === null) {
+                return response()->json(['success' => false, 'message' => 'Could not find Index Number column. Please include a column with "Index", "Admission No", "Student ID", or "Reg" in the header.']);
+            }
 
-                if ($isGradeBased) {
-                    // Value should be A, B, C, S, W
-                    $grade = strtoupper($value);
-                    if (!in_array($grade, ['A', 'B', 'C', 'S', 'W', 'F'])) {
-                        continue;
-                    }
-                    $marks = $this->gradeToMarks($grade);
-                } else {
-                    // Value should be numeric
-                    if (!is_numeric($value)) continue;
-                    $marks = floatval($value);
-                    $grade = $this->calculateGrade($marks, $exam->type);
+            $imported = 0;
+            $errors = [];
+
+            // Sri Lankan standard grade symbols mapping
+            $gradeMap = [
+                'A' => 'A', 'a' => 'A',
+                'B' => 'B', 'b' => 'B',
+                'C' => 'C', 'c' => 'C',
+                'S' => 'S', 's' => 'S',
+                'W' => 'W', 'w' => 'W',
+                'F' => 'F', 'f' => 'F',
+                // Sri Lankan DOE standard symbols
+                'AB' => 'AB', 'ab' => 'AB', 'Ab' => 'AB', // Absent
+                '-' => null, // Not taken
+                '*' => null, // Special case
+            ];
+
+            for ($i = 1; $i < count($lines); $i++) {
+                $row = str_getcsv($lines[$i]);
+                if (count($row) < 2) continue;
+
+                // Pad row to match headers length
+                while (count($row) < count($headers)) {
+                    $row[] = '';
                 }
 
-                ExamResult::updateOrCreate(
-                    [
-                        'exam_id' => $exam->id,
-                        'student_id' => $student->id,
-                        'subject' => $subject,
-                    ],
-                    [
-                        'marks' => $marks,
-                        'grade_result' => $grade,
-                    ]
-                );
-                $imported++;
-            }
-        }
+                $indexNumber = trim($row[$indexCol]);
+                if (empty($indexNumber)) continue;
 
-        return response()->json([
-            'success' => true,
-            'imported' => $imported,
-            'errors' => $errors,
-            'message' => "Imported {$imported} results." . (count($errors) > 0 ? " Errors: " . count($errors) : ""),
-        ]);
+                $student = Student::where('index_number', $indexNumber)->first();
+
+                if (!$student) {
+                    $errors[] = "Student not found: {$indexNumber}";
+                    continue;
+                }
+
+                // Process each subject column
+                foreach ($headers as $j => $header) {
+                    if ($j === $indexCol) continue;
+
+                    $subject = trim($header);
+                    if (empty($subject)) continue;
+
+                    $value = trim($row[$j] ?? '');
+
+                    if (empty($value) || $value === '-' || $value === '*') continue;
+
+                    if ($isGradeBased) {
+                        // Handle Sri Lankan DOE standard format
+                        $normalizedValue = strtoupper(trim($value));
+
+                        // Handle absent (AB)
+                        if ($normalizedValue === 'AB' || strtolower($value) === 'ab') {
+                            ExamResult::updateOrCreate(
+                                ['exam_id' => $exam->id, 'student_id' => $student->id, 'subject' => $subject],
+                                ['marks' => null, 'grade_result' => 'AB']
+                            );
+                            $imported++;
+                            continue;
+                        }
+
+                        // Valid grades: A, B, C, S, W
+                        if (in_array($normalizedValue, ['A', 'B', 'C', 'S', 'W', 'F'])) {
+                            $grade = $normalizedValue;
+                            $marks = $this->gradeToMarks($grade);
+                        } else {
+                            continue;
+                        }
+                    } else {
+                        // Value should be numeric (marks)
+                        if (!is_numeric($value)) {
+                            // Try to handle common formats like "85.5" or "85,5"
+                            $value = str_replace(',', '.', $value);
+                            if (!is_numeric($value)) continue;
+                        }
+                        $marks = floatval($value);
+                        $grade = $this->calculateGrade($marks, $exam->type);
+                    }
+
+                    ExamResult::updateOrCreate(
+                        [
+                            'exam_id' => $exam->id,
+                            'student_id' => $student->id,
+                            'subject' => $subject,
+                        ],
+                        [
+                            'marks' => $marks,
+                            'grade_result' => $grade,
+                        ]
+                    );
+                    $imported++;
+                }
+            }
+
+            $errorMsg = count($errors) > 0 ? " (" . count($errors) . " students not found)" : "";
+
+            return response()->json([
+                'success' => true,
+                'imported' => $imported,
+                'errors' => $errors,
+                'message' => "Successfully imported {$imported} results.{$errorMsg}",
+            ]);
+        } catch (\Exception $e) {
+            \Log::error('Result import error: ' . $e->getMessage());
+            return response()->json([
+                'success' => false,
+                'message' => 'Import failed: ' . $e->getMessage(),
+            ]);
+        }
     }
 
     public function enterResults(Exam $exam, Request $request)
