@@ -446,7 +446,7 @@ class RealSchoolSeeder extends Seeder
                             'parent_name'    => "{$parentFirst} {$last}",
                             'contact_number' => '07' . rand(10000000, 99999999),
                             'address'        => $addresses[array_rand($addresses)],
-                            'status'         => 'active',
+                            'status'         => 'Active',
                         ]
                     );
                 }

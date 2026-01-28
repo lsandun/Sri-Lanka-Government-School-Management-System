@@ -120,6 +120,9 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/{config}/sync', [GoogleSheetController::class, 'sync'])->name('sync');
         Route::get('/{config}/preview', [GoogleSheetController::class, 'preview'])->name('preview');
         Route::delete('/{config}', [GoogleSheetController::class, 'destroy'])->name('destroy');
+        Route::get('/export', [GoogleSheetController::class, 'export'])->name('export');
+        Route::get('/download-template', [GoogleSheetController::class, 'downloadTemplate'])->name('download-template');
+        Route::post('/upload', [GoogleSheetController::class, 'upload'])->name('upload');
     });
 
     // ============ BACKUP (Admin Only) ============

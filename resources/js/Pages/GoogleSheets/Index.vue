@@ -5,6 +5,7 @@ import { ref } from 'vue';
 
 const props = defineProps({ configs: Array });
 const showCreate = ref(false);
+const showUpload = ref(false);
 const previewData = ref(null);
 const previewLoading = ref(false);
 
@@ -16,10 +17,26 @@ const form = useForm({
     column_mapping: null,
 });
 
+const uploadForm = useForm({
+    file: null,
+    data_type: 'students',
+});
+
 const create = () => {
     form.post(route('google-sheets.store'), {
         onSuccess: () => { showCreate.value = false; form.reset(); },
     });
+};
+
+const uploadFile = () => {
+    uploadForm.post(route('google-sheets.upload'), {
+        forceFormData: true,
+        onSuccess: () => { showUpload.value = false; uploadForm.reset(); },
+    });
+};
+
+const onFileChange = (e) => {
+    uploadForm.file = e.target.files[0];
 };
 
 const sync = (id) => {
@@ -61,25 +78,97 @@ const statusColors = {
     <AuthenticatedLayout>
         <template #header>Google Sheets Integration</template>
 
-        <div class="max-w-4xl mx-auto py-6 space-y-6">
+        <div class="max-w-5xl mx-auto py-6 space-y-6">
+
+            <!-- Quick Actions Bar -->
+            <div class="bg-white rounded-xl shadow-sm border p-5">
+                <h3 class="font-bold text-gray-800 mb-4 text-sm uppercase tracking-wide">Quick Actions</h3>
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    <!-- Download Templates -->
+                    <a :href="route('google-sheets.download-template', { type: 'students' })"
+                       class="flex flex-col items-center p-4 bg-green-50 border border-green-200 rounded-xl hover:bg-green-100 transition-colors text-center group">
+                        <svg class="w-8 h-8 text-green-600 mb-2 group-hover:scale-110 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                        <span class="text-xs font-bold text-green-800">Student Template</span>
+                        <span class="text-[10px] text-green-600 mt-0.5">Download CSV</span>
+                    </a>
+                    <a :href="route('google-sheets.download-template', { type: 'teachers' })"
+                       class="flex flex-col items-center p-4 bg-blue-50 border border-blue-200 rounded-xl hover:bg-blue-100 transition-colors text-center group">
+                        <svg class="w-8 h-8 text-blue-600 mb-2 group-hover:scale-110 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                        <span class="text-xs font-bold text-blue-800">Teacher Template</span>
+                        <span class="text-[10px] text-blue-600 mt-0.5">Download CSV</span>
+                    </a>
+                    <!-- Export Data -->
+                    <a :href="route('google-sheets.export', { type: 'students' })"
+                       class="flex flex-col items-center p-4 bg-purple-50 border border-purple-200 rounded-xl hover:bg-purple-100 transition-colors text-center group">
+                        <svg class="w-8 h-8 text-purple-600 mb-2 group-hover:scale-110 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                        <span class="text-xs font-bold text-purple-800">Export Students</span>
+                        <span class="text-[10px] text-purple-600 mt-0.5">All data as CSV</span>
+                    </a>
+                    <a :href="route('google-sheets.export', { type: 'teachers' })"
+                       class="flex flex-col items-center p-4 bg-amber-50 border border-amber-200 rounded-xl hover:bg-amber-100 transition-colors text-center group">
+                        <svg class="w-8 h-8 text-amber-600 mb-2 group-hover:scale-110 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                        <span class="text-xs font-bold text-amber-800">Export Teachers</span>
+                        <span class="text-[10px] text-amber-600 mt-0.5">All data as CSV</span>
+                    </a>
+                </div>
+            </div>
+
+            <!-- CSV Upload Card -->
+            <div class="bg-white rounded-xl shadow-sm border overflow-hidden">
+                <button @click="showUpload = !showUpload" class="w-full p-4 flex items-center justify-between hover:bg-gray-50 transition-colors">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 bg-indigo-100 rounded-xl flex items-center justify-center">
+                            <svg class="w-5 h-5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                        </div>
+                        <div class="text-left">
+                            <h3 class="font-bold text-gray-800 text-sm">Upload CSV File</h3>
+                            <p class="text-xs text-gray-500">Import students or teachers from a CSV file directly</p>
+                        </div>
+                    </div>
+                    <svg class="w-5 h-5 text-gray-400 transition-transform" :class="{ 'rotate-180': showUpload }" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                </button>
+                <form v-if="showUpload" @submit.prevent="uploadFile" class="p-5 border-t space-y-4">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 uppercase mb-1">CSV File</label>
+                            <input type="file" @change="onFileChange" accept=".csv,.txt" class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-bold file:bg-[#2c5f2d] file:text-white hover:file:bg-[#1e4420]" required />
+                            <p v-if="uploadForm.errors.file" class="text-red-500 text-xs mt-1">{{ uploadForm.errors.file }}</p>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Data Type</label>
+                            <select v-model="uploadForm.data_type" class="w-full rounded-lg border-gray-300 text-sm">
+                                <option value="students">Students</option>
+                                <option value="teachers">Teachers</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <button type="submit" :disabled="uploadForm.processing" class="px-6 py-2 bg-indigo-600 text-white rounded-lg text-sm font-bold hover:bg-indigo-700 disabled:opacity-50">
+                            {{ uploadForm.processing ? 'Importing...' : 'Upload & Import' }}
+                        </button>
+                        <p class="text-xs text-gray-400">First row must be column headers. Use the template above for format.</p>
+                    </div>
+                </form>
+            </div>
+
             <!-- Instructions -->
             <div class="bg-blue-50 border border-blue-200 rounded-xl p-5">
-                <h3 class="font-bold text-blue-800 mb-2">Google Sheets සම්බන්ධ කරන්නේ කෙසේද?</h3>
+                <h3 class="font-bold text-blue-800 mb-2">How to connect Google Sheets</h3>
                 <ol class="text-sm text-blue-700 space-y-1 list-decimal ml-4">
-                    <li>Google Sheets හි නව Sheet එකක් සාදන්න</li>
-                    <li>"Share" ක්ලික් කර <strong>"Anyone with the link can view"</strong> ලෙස සකසන්න</li>
-                    <li>Sheet URL එක copy කරන්න</li>
-                    <li>පහතින් paste කර data type තෝරන්න</li>
-                    <li>"Sync Now" ක්ලික් කර data import කරන්න</li>
+                    <li>Create a new Google Sheet (use the templates above as format guide)</li>
+                    <li>Click "Share" and set to <strong>"Anyone with the link can view"</strong></li>
+                    <li>Copy the Sheet URL</li>
+                    <li>Paste below and select data type</li>
+                    <li>Click "Sync Now" to import data</li>
                 </ol>
             </div>
 
             <!-- Template Guide -->
             <div class="bg-amber-50 border border-amber-200 rounded-xl p-5">
-                <h3 class="font-bold text-amber-800 mb-3">Google Sheet Template (පළමු පේළිය headers විය යුතුයි)</h3>
+                <h3 class="font-bold text-amber-800 mb-3">Google Sheet Column Format (first row = headers)</h3>
 
                 <div class="mb-3">
-                    <h4 class="text-xs font-bold text-amber-700 uppercase mb-1">Students Sheet - Column Headers:</h4>
+                    <h4 class="text-xs font-bold text-amber-700 uppercase mb-1">Students Sheet Headers:</h4>
                     <div class="bg-white rounded-lg border border-amber-200 p-2 overflow-x-auto">
                         <table class="text-xs">
                             <tr class="font-bold text-amber-800">
@@ -95,11 +184,11 @@ const statusColors = {
                             </tr>
                             <tr class="text-gray-500 italic">
                                 <td class="px-2 py-1 border">STU-00001</td>
-                                <td class="px-2 py-1 border">කමල් පෙරේරා</td>
+                                <td class="px-2 py-1 border">Kamal Perera</td>
                                 <td class="px-2 py-1 border">Male</td>
                                 <td class="px-2 py-1 border">6</td>
                                 <td class="px-2 py-1 border">6-A</td>
-                                <td class="px-2 py-1 border">නිමල් පෙරේරා</td>
+                                <td class="px-2 py-1 border">Nimal Perera</td>
                                 <td class="px-2 py-1 border">0771234567</td>
                                 <td class="px-2 py-1 border">Ampara</td>
                                 <td class="px-2 py-1 border">2020-01-15</td>
@@ -109,7 +198,7 @@ const statusColors = {
                 </div>
 
                 <div>
-                    <h4 class="text-xs font-bold text-amber-700 uppercase mb-1">Teachers Sheet - Column Headers:</h4>
+                    <h4 class="text-xs font-bold text-amber-700 uppercase mb-1">Teachers Sheet Headers:</h4>
                     <div class="bg-white rounded-lg border border-amber-200 p-2 overflow-x-auto">
                         <table class="text-xs">
                             <tr class="font-bold text-amber-800">
@@ -120,6 +209,7 @@ const statusColors = {
                                 <td class="px-2 py-1 border">Phone</td>
                                 <td class="px-2 py-1 border">Designation</td>
                                 <td class="px-2 py-1 border">Service Grade</td>
+                                <td class="px-2 py-1 border">Subjects</td>
                             </tr>
                             <tr class="text-gray-500 italic">
                                 <td class="px-2 py-1 border">EMP-0001</td>
@@ -129,6 +219,7 @@ const statusColors = {
                                 <td class="px-2 py-1 border">0771234567</td>
                                 <td class="px-2 py-1 border">Teacher</td>
                                 <td class="px-2 py-1 border">2-I</td>
+                                <td class="px-2 py-1 border">Mathematics, Science</td>
                             </tr>
                         </table>
                     </div>
@@ -136,9 +227,9 @@ const statusColors = {
             </div>
 
             <div class="flex justify-between items-center">
-                <h3 class="font-bold text-gray-800">Configured Sheets</h3>
+                <h3 class="font-bold text-gray-800">Linked Google Sheets</h3>
                 <button @click="showCreate = !showCreate" class="px-4 py-2 bg-[#2c5f2d] text-white rounded-xl text-sm font-bold hover:bg-[#1e4420]">
-                    {{ showCreate ? 'Cancel' : '+ Add Sheet' }}
+                    {{ showCreate ? 'Cancel' : '+ Link Google Sheet' }}
                 </button>
             </div>
 
@@ -193,7 +284,7 @@ const statusColors = {
                         </div>
                     </div>
                 </div>
-                <p v-if="!configs?.length" class="text-center text-gray-400 italic py-8">No Google Sheets configured yet.</p>
+                <p v-if="!configs?.length" class="text-center text-gray-400 italic py-8">No Google Sheets linked yet. Click "+ Link Google Sheet" above to get started.</p>
             </div>
 
             <!-- Preview Modal -->
