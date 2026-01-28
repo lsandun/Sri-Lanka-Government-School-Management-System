@@ -93,7 +93,7 @@ class TeacherController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'title'           => 'required|string', 
+            'title'           => 'required|string',
             'full_name'       => 'required|string|max:255',
             'nic'             => ['required', 'string', 'unique:teachers', 'regex:/^([0-9]{9}[x|X|v|V]|[0-9]{12})$/'],
             'gender'          => 'required|string',
@@ -103,13 +103,14 @@ class TeacherController extends Controller
             'email'           => 'nullable|email',
 
             'employee_id'     => 'required|unique:teachers',
+            'emp_number'      => 'nullable|string|max:50', // Official Government Emp Number
             'epf_no'          => 'nullable|string',
             'pension_no'      => 'nullable|string',
             'designation'     => 'required|string',
-            'service_grade'   => 'required|string', 
+            'service_grade'   => 'required|string',
             'subject'         => 'nullable|array',
-            'appointment_date'=> 'required|date', 
-            'date_joined_school' => 'required|date', 
+            'appointment_date'=> 'required|date',
+            'date_joined_school' => 'required|date',
 
             'photo'           => 'nullable|image|max:2048',
         ], [
@@ -134,6 +135,7 @@ class TeacherController extends Controller
             'email'            => $request->email,
 
             'employee_id'      => $validated['employee_id'],
+            'emp_number'       => $request->emp_number,
             'epf_no'           => $request->epf_no,
             'pension_no'       => $request->pension_no,
             'designation'      => $validated['designation'],
@@ -195,6 +197,7 @@ class TeacherController extends Controller
             'email'           => 'nullable|email',
 
             'employee_id'     => 'required|unique:teachers,employee_id,' . $teacher->id,
+            'emp_number'      => 'nullable|string|max:50', // Official Government Emp Number
             'epf_no'          => 'nullable|string',
             'pension_no'      => 'nullable|string',
             'designation'     => 'required|string',
@@ -232,6 +235,7 @@ class TeacherController extends Controller
             'email'            => $request->email,
 
             'employee_id'      => $validated['employee_id'],
+            'emp_number'       => $request->emp_number,
             'epf_no'           => $request->epf_no,
             'pension_no'       => $request->pension_no,
             'designation'      => $validated['designation'],
@@ -239,7 +243,7 @@ class TeacherController extends Controller
             'subject'          => $request->subject,
             'appointment_date' => $validated['appointment_date'],
             'date_joined_school' => $validated['date_joined_school'],
-            
+
             'photo_path'       => $path,
         ]);
 
@@ -267,18 +271,38 @@ class TeacherController extends Controller
         $settings = \App\Models\Setting::all()->pluck('value', 'key');
         $schoolName = $settings['school_name'] ?? 'School Management System';
         $schoolLogo = $settings['school_logo'] ?? null;
-        
+
         $logoPath = null;
         if ($schoolLogo && file_exists(public_path($schoolLogo))) {
              $logoPath = public_path($schoolLogo);
         }
 
+        // Get selected columns (default to all if not specified)
+        $selectedColumns = $request->input('columns');
+        if (is_string($selectedColumns)) {
+            $selectedColumns = explode(',', $selectedColumns);
+        }
+        if (empty($selectedColumns)) {
+            $selectedColumns = ['employee_id', 'full_name', 'designation', 'service_grade', 'appointment_date', 'subject'];
+        }
+
+        // Report type: 'list' or 'signature'
+        $reportType = $request->input('report_type', 'list');
+
         $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.teacher-list', [
             'teachers' => $teachers,
             'schoolName' => $schoolName,
             'schoolLogo' => $logoPath,
+            'selectedColumns' => $selectedColumns,
+            'reportType' => $reportType,
         ]);
 
-        return $pdf->download('staff-directory.pdf');
+        // Set paper orientation based on column count
+        if (count($selectedColumns) > 6 || $reportType === 'signature') {
+            $pdf->setPaper('a4', 'landscape');
+        }
+
+        $filename = $reportType === 'signature' ? 'teacher-signature-sheet.pdf' : 'staff-directory.pdf';
+        return $pdf->download($filename);
     }
 }

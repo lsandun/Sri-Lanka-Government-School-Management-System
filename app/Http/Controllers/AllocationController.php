@@ -151,6 +151,37 @@ class AllocationController extends Controller
         ]);
     }
 
+    public function removeSubjectFromGrade(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'subject_id' => 'required|exists:subjects,id',
+            'grade_id' => 'required|exists:grades,id',
+        ]);
+
+        $grade = Grade::with('classes')->findOrFail($validated['grade_id']);
+        $subject = Subject::findOrFail($validated['subject_id']);
+
+        // Get all class IDs for this grade
+        $classIds = $grade->classes->pluck('id')->toArray();
+
+        // Remove all allocations for this subject in this grade's classes
+        ClassSubjectTeacher::where('subject_id', $validated['subject_id'])
+            ->whereIn('class_id', $classIds)
+            ->delete();
+
+        // Remove all timetable entries for this subject in this grade's classes
+        \App\Models\TimetableEntry::where('subject_id', $validated['subject_id'])
+            ->whereIn('class_id', $classIds)
+            ->delete();
+
+        // Detach subject from grade
+        $grade->subjects()->detach($validated['subject_id']);
+
+        return response()->json([
+            'success' => true,
+            'message' => "Subject '{$subject->name}' removed from Grade {$grade->level}. All related allocations and timetable entries have been deleted."
+        ]);
+    }
 
     // --- Class Management ---
 

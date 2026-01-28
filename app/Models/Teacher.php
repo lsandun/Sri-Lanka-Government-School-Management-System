@@ -12,6 +12,7 @@ class Teacher extends Model
     protected $fillable = [
         'title',
         'employee_id',
+        'emp_number', // Official Government Emp Number
         'full_name',
         'nic',
         'epf_no',

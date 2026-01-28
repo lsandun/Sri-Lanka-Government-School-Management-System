@@ -11,7 +11,7 @@ const photoPreview = ref(null);
 
 // Initialize form with existing student data
 const form = useForm({
-    _method: 'PUT', // Required for file uploads via POST in Laravel
+    _method: 'PATCH', // Required for file uploads via POST in Laravel (matches route)
     index_number: props.student.index_number,
     full_name: props.student.full_name,
     gender: props.student.gender,

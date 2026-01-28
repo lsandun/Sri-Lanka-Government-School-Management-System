@@ -20,16 +20,17 @@ const form = useForm({
     email: props.teacher.email || '',
 
     employee_id: props.teacher.employee_id || '',
+    emp_number: props.teacher.emp_number || '', // Official Government Emp Number
     epf_no: props.teacher.epf_no || '',
     pension_no: props.teacher.pension_no || '',
     designation: props.teacher.designation || 'Teacher',
     service_grade: props.teacher.service_grade || 'Class 3-I',
     subject: props.teacher.subject || [], // Array for Multi-Select
-    
+
     appointment_date: props.teacher.appointment_date || '',
     date_joined_school: props.teacher.date_joined_school || '',
     photo: null, // Start null, only holds new file
-    _method: 'PUT', // for Laravel method spoofing
+    _method: 'PATCH', // for Laravel method spoofing (matches route)
 });
 
 // --- Subject Multi-Select Logic ---
@@ -289,6 +290,12 @@ const destroy = () => {
                                         <input v-model="form.employee_id" type="text" id="employee_id" class="peer h-14 w-full border-gray-300 rounded-xl text-gray-900 placeholder-transparent focus:outline-none focus:border-[#2c5f2d] focus:ring-0" placeholder="ID" />
                                         <label for="employee_id" class="absolute left-3 top-1 text-xs text-gray-500 transition-all peer-placeholder-shown:text-base peer-placeholder-shown:text-gray-400 peer-placeholder-shown:top-4 peer-focus:top-1 peer-focus:text-xs peer-focus:text-[#2c5f2d]">Employee ID (System)</label>
                                         <p v-if="form.errors.employee_id" class="text-red-500 text-xs mt-1 absolute -bottom-5 input-error-msg">{{ form.errors.employee_id }}</p>
+                                    </div>
+
+                                    <div class="md:col-span-2 relative">
+                                        <input v-model="form.emp_number" type="text" id="emp_number" class="peer h-14 w-full border-gray-300 rounded-xl text-gray-900 placeholder-transparent focus:outline-none focus:border-[#2c5f2d] focus:ring-0" placeholder="Emp No" />
+                                        <label for="emp_number" class="absolute left-3 top-1 text-xs text-gray-500 transition-all peer-placeholder-shown:text-base peer-placeholder-shown:text-gray-400 peer-placeholder-shown:top-4 peer-focus:top-1 peer-focus:text-xs peer-focus:text-[#2c5f2d]">Emp Number (Official)</label>
+                                        <p v-if="form.errors.emp_number" class="text-red-500 text-xs mt-1 absolute -bottom-5 input-error-msg">{{ form.errors.emp_number }}</p>
                                     </div>
 
                                     <div class="md:col-span-2 relative">

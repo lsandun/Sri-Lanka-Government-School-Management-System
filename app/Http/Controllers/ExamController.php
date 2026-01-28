@@ -194,4 +194,84 @@ class ExamController extends Controller
         return Subject::whereIn('category', ['core', 'basket_1', 'basket_2', 'basket_3'])
             ->pluck('name')->toArray();
     }
+
+    public function exportPdf(Exam $exam, Request $request)
+    {
+        $results = ExamResult::where('exam_id', $exam->id)
+            ->with('student')
+            ->get();
+
+        // Group by student for report card view
+        $studentResults = $results->groupBy('student_id')->map(function ($group) {
+            $student = $group->first()->student;
+            $subjects = $group->map(fn($r) => [
+                'subject' => $r->subject,
+                'marks' => $r->marks,
+                'grade' => $r->grade_result,
+            ]);
+            $totalMarks = $group->sum('marks');
+            $average = $group->count() > 0 ? round($totalMarks / $group->count(), 2) : 0;
+
+            return [
+                'student' => $student,
+                'subjects' => $subjects->values()->toArray(),
+                'total' => $totalMarks,
+                'average' => $average,
+                'subject_count' => $group->count(),
+            ];
+        })->sortByDesc('average')->values()->toArray();
+
+        // Get unique subjects from results
+        $subjects = $results->pluck('subject')->unique()->sort()->values()->toArray();
+
+        // Subject-wise analysis
+        $subjectAnalysis = $results->groupBy('subject')->map(function ($group, $subject) {
+            return [
+                'subject' => $subject,
+                'count' => $group->count(),
+                'average' => round($group->avg('marks'), 2),
+                'highest' => $group->max('marks'),
+                'lowest' => $group->min('marks'),
+                'pass_count' => $group->where('marks', '>=', 35)->count(),
+                'pass_rate' => $group->count() > 0 ? round(($group->where('marks', '>=', 35)->count() / $group->count()) * 100, 1) : 0,
+                'grade_distribution' => $group->groupBy('grade_result')->map->count()->sortKeys()->toArray(),
+            ];
+        })->values()->toArray();
+
+        // Calculate overall average
+        $overallAverage = count($studentResults) > 0
+            ? round(collect($studentResults)->avg('average'), 1)
+            : 0;
+
+        // Fetch Dynamic Settings
+        $settings = \App\Models\Setting::all()->pluck('value', 'key');
+        $schoolName = $settings['school_name'] ?? 'School Management System';
+        $schoolLogo = $settings['school_logo'] ?? null;
+
+        $logoPath = null;
+        if ($schoolLogo && file_exists(public_path($schoolLogo))) {
+            $logoPath = public_path($schoolLogo);
+        }
+
+        $includeAnalysis = $request->boolean('include_analysis', true);
+
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.exam-results', [
+            'exam' => $exam,
+            'studentResults' => $studentResults,
+            'subjects' => $subjects,
+            'subjectAnalysis' => $subjectAnalysis,
+            'overallAverage' => $overallAverage,
+            'schoolName' => $schoolName,
+            'schoolLogo' => $logoPath,
+            'includeAnalysis' => $includeAnalysis,
+        ]);
+
+        // Set landscape if many subjects
+        if (count($subjects) > 6) {
+            $pdf->setPaper('a4', 'landscape');
+        }
+
+        $filename = str_replace(' ', '-', strtolower($exam->name)) . '-results.pdf';
+        return $pdf->download($filename);
+    }
 }

@@ -103,6 +103,7 @@ Route::middleware(['auth'])->group(function () {
     });
 
     Route::get('/exams/{exam}', [ExamController::class, 'show'])->name('exams.show');
+    Route::get('/exams/{exam}/pdf', [ExamController::class, 'exportPdf'])->name('exams.pdf');
 
     // ============ ACADEMIC YEAR (Admin Only) ============
     Route::middleware('admin')->prefix('academic-years')->name('academic-years.')->group(function () {
@@ -153,6 +154,7 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/auto-assign-grade', [AllocationController::class, 'autoAssignGrade'])->name('auto-assign-grade');
             Route::post('/clear-grade', [AllocationController::class, 'clearGrade'])->name('clear-grade');
             Route::post('/add-subject', [AllocationController::class, 'addSubjectToGrade'])->name('add-subject');
+            Route::delete('/remove-subject', [AllocationController::class, 'removeSubjectFromGrade'])->name('remove-subject');
             Route::post('/class', [AllocationController::class, 'storeClass'])->name('class.store');
             Route::put('/class/{id}', [AllocationController::class, 'updateClassName'])->name('class.update');
             Route::delete('/class/{id}', [AllocationController::class, 'deleteClass'])->name('class.delete');

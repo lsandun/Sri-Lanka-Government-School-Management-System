@@ -18,6 +18,17 @@ class StudentController extends Controller
         $status = $request->input('status', 'Active');
         $query->where('status', $status);
 
+        // Search Filter
+        if ($request->filled('search')) {
+            $search = $request->search;
+            $query->where(function ($q) use ($search) {
+                $q->where('full_name', 'like', "%{$search}%")
+                  ->orWhere('index_number', 'like', "%{$search}%")
+                  ->orWhere('parent_name', 'like', "%{$search}%")
+                  ->orWhere('contact_number', 'like', "%{$search}%");
+            });
+        }
+
         if ($request->filled('grade')) {
             $query->where('grade', $request->grade);
         }
@@ -28,7 +39,7 @@ class StudentController extends Controller
 
         return Inertia::render('Students/Index', [
             'students' => $query->latest()->paginate(10)->withQueryString(),
-            'filters' => $request->only(['grade', 'class', 'status']),
+            'filters' => $request->only(['grade', 'class', 'status', 'search']),
         ]);
     }
 

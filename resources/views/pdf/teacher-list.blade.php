@@ -4,19 +4,22 @@
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
     <title>Staff Directory</title>
     <style>
-        body { font-family: sans-serif; font-size: 12px; }
+        body { font-family: sans-serif; font-size: 11px; }
         .header { text-align: center; margin-bottom: 20px; border-bottom: 2px solid #2c5f2d; padding-bottom: 10px; }
         .logo { height: 60px; width: auto; margin-bottom: 5px; }
         .school-name { font-size: 20px; font-weight: bold; color: #2c5f2d; margin: 0; }
         .report-title { font-size: 16px; margin-top: 5px; color: #555; }
-        
+
         table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
-        th { background-color: #f0fdf4; color: #166534; font-weight: bold; }
+        th, td { border: 1px solid #ddd; padding: 6px 8px; text-align: left; }
+        th { background-color: #f0fdf4; color: #166534; font-weight: bold; font-size: 10px; }
         tr:nth-child(even) { background-color: #f9fafb; }
-        
+
         .footer { position: fixed; bottom: 0; left: 0; right: 0; font-size: 10px; text-align: center; color: #999; border-top: 1px solid #eee; padding-top: 5px; }
         .badge { display: inline-block; padding: 2px 5px; font-size: 10px; border-radius: 4px; border: 1px solid #ddd; margin-right: 2px; }
+
+        .signature-col { width: 120px; min-height: 40px; }
+        .row-num { width: 30px; text-align: center; }
     </style>
 </head>
 <body>
@@ -25,40 +28,89 @@
             <img src="{{ $schoolLogo }}" class="logo" />
         @endif
         <h1 class="school-name">{{ $schoolName }}</h1>
-        <div class="report-title">Academic Staff Directory</div>
+        <div class="report-title">
+            @if(isset($reportType) && $reportType === 'signature')
+                Teacher Signature Sheet
+            @else
+                Academic Staff Directory
+            @endif
+        </div>
         <div style="font-size: 10px; margin-top: 5px;">Generated on {{ date('Y-m-d') }}</div>
     </div>
+
+    @php
+        $columnLabels = [
+            'employee_id' => 'ID',
+            'emp_number' => 'Emp No.',
+            'full_name' => 'Full Name',
+            'nic' => 'NIC',
+            'designation' => 'Designation',
+            'service_grade' => 'Grade',
+            'phone' => 'Phone',
+            'email' => 'Email',
+            'dob' => 'DOB',
+            'address' => 'Address',
+            'appointment_date' => 'Appt. Date',
+            'date_joined_school' => 'Joined School',
+            'epf_no' => 'EPF No',
+            'pension_no' => 'Pension No',
+            'subject' => 'Subjects',
+            'gender' => 'Gender',
+        ];
+        $cols = $selectedColumns ?? ['employee_id', 'full_name', 'designation', 'service_grade', 'appointment_date', 'subject'];
+    @endphp
 
     <table>
         <thead>
             <tr>
-                <th style="width: 10%;">ID</th>
-                <th style="width: 25%;">Full Name</th>
-                <th style="width: 15%;">Designation</th>
-                <th style="width: 15%;">Grade</th>
-                <th style="width: 15%;">Appt. Date</th>
-                <th style="width: 20%;">Subjects</th>
+                <th class="row-num">#</th>
+                @foreach($cols as $col)
+                    <th>{{ $columnLabels[$col] ?? ucfirst(str_replace('_', ' ', $col)) }}</th>
+                @endforeach
+                @if(isset($reportType) && $reportType === 'signature')
+                    <th class="signature-col">Signature</th>
+                @endif
             </tr>
         </thead>
         <tbody>
-            @foreach($teachers as $teacher)
+            @foreach($teachers as $index => $teacher)
             <tr>
-                <td>{{ $teacher->employee_id }}</td>
-                <td>{{ $teacher->title }} {{ $teacher->full_name }}</td>
-                <td>{{ $teacher->designation }}</td>
-                <td>{{ $teacher->service_grade }}</td>
-                <td>{{ $teacher->appointment_date }}</td>
-                <td>
-                    @if($teacher->subject && is_array($teacher->subject))
-                        {{ implode(', ', $teacher->subject) }}
-                    @else
-                        -
-                    @endif
-                </td>
+                <td class="row-num">{{ $index + 1 }}</td>
+                @foreach($cols as $col)
+                    <td>
+                        @if($col === 'full_name')
+                            {{ $teacher->title }} {{ $teacher->full_name }}
+                        @elseif($col === 'subject')
+                            @if($teacher->subject && is_array($teacher->subject))
+                                {{ implode(', ', $teacher->subject) }}
+                            @else
+                                -
+                            @endif
+                        @elseif($col === 'appointment_date' || $col === 'date_joined_school' || $col === 'dob')
+                            {{ $teacher->$col ? \Carbon\Carbon::parse($teacher->$col)->format('Y-m-d') : '-' }}
+                        @else
+                            {{ $teacher->$col ?? '-' }}
+                        @endif
+                    </td>
+                @endforeach
+                @if(isset($reportType) && $reportType === 'signature')
+                    <td class="signature-col"></td>
+                @endif
             </tr>
             @endforeach
         </tbody>
     </table>
+
+    @if(isset($reportType) && $reportType === 'signature')
+        <div style="margin-top: 40px; text-align: right;">
+            <div style="display: inline-block; text-align: center; margin-right: 50px;">
+                <div style="border-top: 1px solid #333; padding-top: 5px; min-width: 150px;">
+                    Principal's Signature
+                </div>
+                <div style="font-size: 10px; color: #666; margin-top: 3px;">Date: _______________</div>
+            </div>
+        </div>
+    @endif
 
     <div class="footer">
         Generated by School Management System | Page <span class="page-number"></span>
