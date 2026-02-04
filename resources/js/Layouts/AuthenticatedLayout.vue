@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
-import { HomeIcon, UserGroupIcon, AcademicCapIcon, Cog6ToothIcon, BriefcaseIcon, CalendarIcon, ClipboardDocumentListIcon, CloudArrowDownIcon, DocumentChartBarIcon } from '@heroicons/vue/24/outline';
+import { HomeIcon, UserGroupIcon, AcademicCapIcon, Cog6ToothIcon, BriefcaseIcon, CalendarIcon, ClipboardDocumentListIcon, CloudArrowDownIcon, DocumentChartBarIcon, PresentationChartBarIcon } from '@heroicons/vue/24/outline';
 
 const showingNavigationDropdown = ref(false);
 const showingUserDropdown = ref(false);
@@ -23,6 +23,7 @@ const navItems = computed(() => {
         items.push(
             { name: 'Academic Year', route: 'academic-years.index', icon: ClipboardDocumentListIcon },
             { name: 'Google Sheets', route: 'google-sheets.index', icon: CloudArrowDownIcon },
+            { name: 'Result Analysis', route: 'result-analysis.index', icon: PresentationChartBarIcon },
             { name: 'Settings', route: 'settings.edit', icon: Cog6ToothIcon },
         );
     }

@@ -12,6 +12,7 @@ use App\Http\Controllers\TimetableController;
 use App\Http\Controllers\PrintController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ResultAnalysisController;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
@@ -64,7 +65,6 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/students', [StudentController::class, 'index'])->name('students.index');
     Route::get('/students/export-pdf', [StudentController::class, 'exportPdf'])->name('students.pdf');
 
-    // Admin write routes (must be before {student} wildcard)
     Route::middleware('admin')->group(function () {
         Route::get('/students/create', [StudentController::class, 'create'])->name('students.create');
         Route::post('/students', [StudentController::class, 'store'])->name('students.store');
@@ -72,9 +72,11 @@ Route::middleware(['auth'])->group(function () {
         Route::patch('/students/{student}', [StudentController::class, 'update'])->name('students.update');
         Route::delete('/students/{student}', [StudentController::class, 'destroy'])->name('students.destroy');
         Route::patch('/students/{student}/leave', [StudentController::class, 'markAsLeft'])->name('students.leave');
+        // Soft delete management (uses explicit ID to work with trashed records)
+        Route::patch('/students/restore/{id}', [StudentController::class, 'restore'])->name('students.restore');
+        Route::delete('/students/force/{id}', [StudentController::class, 'forceDestroy'])->name('students.force-destroy');
     });
 
-    // Show route (both admin & assistant) - must be after /create
     Route::get('/students/{student}', [StudentController::class, 'show'])->name('students.show');
 
     // ============ TEACHERS ============
@@ -87,6 +89,9 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/teachers/{teacher}/edit', [TeacherController::class, 'edit'])->name('teachers.edit');
         Route::patch('/teachers/{teacher}', [TeacherController::class, 'update'])->name('teachers.update');
         Route::delete('/teachers/{teacher}', [TeacherController::class, 'destroy'])->name('teachers.destroy');
+        // Soft delete management
+        Route::patch('/teachers/restore/{id}', [TeacherController::class, 'restore'])->name('teachers.restore');
+        Route::delete('/teachers/force/{id}', [TeacherController::class, 'forceDestroy'])->name('teachers.force-destroy');
     });
 
     Route::get('/teachers/{teacher}', [TeacherController::class, 'show'])->name('teachers.show');
@@ -105,6 +110,13 @@ Route::middleware(['auth'])->group(function () {
 
     Route::get('/exams/{exam}', [ExamController::class, 'show'])->name('exams.show');
     Route::get('/exams/{exam}/pdf', [ExamController::class, 'exportPdf'])->name('exams.pdf');
+
+    // ============ RESULT ANALYSIS (standalone upload & analyze) ============
+    Route::get('/result-analysis', [ResultAnalysisController::class, 'index'])->name('result-analysis.index');
+    Route::middleware('admin')->group(function () {
+        Route::post('/result-analysis/upload', [ResultAnalysisController::class, 'upload'])->name('result-analysis.upload');
+        Route::post('/result-analysis/analyze', [ResultAnalysisController::class, 'analyze'])->name('result-analysis.analyze');
+    });
 
     // ============ ACADEMIC YEAR (Admin Only) ============
     Route::middleware('admin')->prefix('academic-years')->name('academic-years.')->group(function () {

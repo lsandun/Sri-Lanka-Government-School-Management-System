@@ -40,7 +40,6 @@ class GoogleSheetController extends Controller
         $config->update(['sync_status' => 'syncing']);
 
         try {
-            // Build the public CSV export URL
             $sheetName = $config->sheet_name ? urlencode($config->sheet_name) : '';
             $url = "https://docs.google.com/spreadsheets/d/{$config->sheet_id}/gviz/tq?tqx=out:csv";
             if ($sheetName) {
@@ -61,7 +60,7 @@ class GoogleSheetController extends Controller
             }
 
             $imported = 0;
-            $headers = array_shift($rows); // First row = headers
+            $headers = array_shift($rows);
 
             if ($config->data_type === 'students') {
                 $imported = $this->importStudents($rows, $headers, $config->column_mapping);
@@ -104,7 +103,7 @@ class GoogleSheetController extends Controller
 
             $rows = $this->parseCsv($response->body());
             $headers = !empty($rows) ? array_shift($rows) : [];
-            $preview = array_slice($rows, 0, 5); // First 5 data rows
+            $preview = array_slice($rows, 0, 5);
 
             return response()->json([
                 'headers' => $headers,
@@ -122,9 +121,6 @@ class GoogleSheetController extends Controller
         return back()->with('success', 'Configuration removed.');
     }
 
-    /**
-     * Export students or teachers as CSV download.
-     */
     public function export(Request $request)
     {
         $type = $request->input('type', 'students');
@@ -152,9 +148,6 @@ class GoogleSheetController extends Controller
         return $this->downloadCsv($filename, $headers, $rows->toArray());
     }
 
-    /**
-     * Download a sample template CSV with example data.
-     */
     public function downloadTemplate(Request $request)
     {
         $type = $request->input('type', 'students');
@@ -184,9 +177,6 @@ class GoogleSheetController extends Controller
         return $this->downloadCsv($filename, $headers, $sampleRows);
     }
 
-    /**
-     * Upload a CSV file and import data.
-     */
     public function upload(Request $request)
     {
         $request->validate([
@@ -222,7 +212,6 @@ class GoogleSheetController extends Controller
     {
         $callback = function () use ($headers, $rows) {
             $file = fopen('php://output', 'w');
-            // UTF-8 BOM for Excel compatibility
             fprintf($file, chr(0xEF) . chr(0xBB) . chr(0xBF));
             fputcsv($file, $headers);
             foreach ($rows as $row) {
@@ -240,6 +229,9 @@ class GoogleSheetController extends Controller
     private function parseCsv($csv)
     {
         $rows = [];
+        // Handle BOM
+        $csv = preg_replace('/^\xEF\xBB\xBF/', '', $csv);
+        $csv = str_replace(["\r\n", "\r"], "\n", $csv);
         $lines = explode("\n", trim($csv));
         foreach ($lines as $line) {
             if (empty(trim($line))) continue;
@@ -248,6 +240,11 @@ class GoogleSheetController extends Controller
         return $rows;
     }
 
+    /**
+     * Import students with soft-delete awareness.
+     * If a record with the same index_number is soft-deleted, it will be restored and updated.
+     * This prevents duplicate entries and data loss on re-sync.
+     */
     private function importStudents($rows, $headers, $mapping)
     {
         $mapping = $mapping ?: $this->autoMapStudentColumns($headers);
@@ -259,27 +256,39 @@ class GoogleSheetController extends Controller
             $indexNumber = $data[$mapping['index_number'] ?? 'Index Number'] ?? null;
             if (!$indexNumber) continue;
 
-            Student::updateOrCreate(
-                ['index_number' => trim($indexNumber)],
-                [
-                    'full_name' => trim($data[$mapping['full_name'] ?? 'Full Name'] ?? ''),
-                    'grade' => trim($data[$mapping['grade'] ?? 'Grade'] ?? ''),
-                    'class' => trim($data[$mapping['class'] ?? 'Class'] ?? ''),
-                    'parent_name' => trim($data[$mapping['parent_name'] ?? 'Parent Name'] ?? ''),
-                    'contact_number' => trim($data[$mapping['contact_number'] ?? 'Contact'] ?? ''),
-                    'gender' => trim($data[$mapping['gender'] ?? 'Gender'] ?? ''),
-                    'address' => trim($data[$mapping['address'] ?? 'Address'] ?? ''),
-                    'admission_date' => $this->parseDate($data[$mapping['admission_date'] ?? 'Admission Date'] ?? null),
-                    'sync_source' => 'google_sheet',
-                    'status' => 'Active',
-                ]
-            );
+            $updateData = [
+                'full_name' => trim($data[$mapping['full_name'] ?? 'Full Name'] ?? ''),
+                'grade' => trim($data[$mapping['grade'] ?? 'Grade'] ?? ''),
+                'class' => trim($data[$mapping['class'] ?? 'Class'] ?? ''),
+                'parent_name' => trim($data[$mapping['parent_name'] ?? 'Parent Name'] ?? ''),
+                'contact_number' => trim($data[$mapping['contact_number'] ?? 'Contact'] ?? ''),
+                'gender' => trim($data[$mapping['gender'] ?? 'Gender'] ?? ''),
+                'address' => trim($data[$mapping['address'] ?? 'Address'] ?? ''),
+                'admission_date' => $this->parseDate($data[$mapping['admission_date'] ?? 'Admission Date'] ?? null),
+                'sync_source' => 'google_sheet',
+                'status' => 'Active',
+            ];
+
+            // Check including soft-deleted records to prevent duplicates
+            $existing = Student::withTrashed()->where('index_number', trim($indexNumber))->first();
+            if ($existing) {
+                if ($existing->trashed()) {
+                    $existing->restore(); // Restore if previously soft-deleted
+                }
+                $existing->update($updateData);
+            } else {
+                Student::create(array_merge(['index_number' => trim($indexNumber)], $updateData));
+            }
+
             $imported++;
         }
 
         return $imported;
     }
 
+    /**
+     * Import teachers with soft-delete awareness.
+     */
     private function importTeachers($rows, $headers, $mapping)
     {
         $mapping = $mapping ?: $this->autoMapTeacherColumns($headers);
@@ -291,25 +300,34 @@ class GoogleSheetController extends Controller
             $empId = $data[$mapping['employee_id'] ?? 'Employee ID'] ?? null;
             if (!$empId) continue;
 
-            $teacher = Teacher::updateOrCreate(
-                ['employee_id' => trim($empId)],
-                [
-                    'emp_number' => trim($data[$mapping['emp_number'] ?? 'Emp Number'] ?? ''),
-                    'full_name' => trim($data[$mapping['full_name'] ?? 'Full Name'] ?? ''),
-                    'nic' => trim($data[$mapping['nic'] ?? 'NIC'] ?? ''),
-                    'phone' => trim($data[$mapping['phone'] ?? 'Phone'] ?? ''),
-                    'designation' => trim($data[$mapping['designation'] ?? 'Designation'] ?? 'Teacher'),
-                    'service_grade' => trim($data[$mapping['service_grade'] ?? 'Service Grade'] ?? 'Class 3-II'),
-                    'epf_no' => trim($data[$mapping['epf_no'] ?? 'EPF No'] ?? ''),
-                    'pension_no' => trim($data[$mapping['pension_no'] ?? 'Pension No'] ?? ''),
-                    'gender' => trim($data[$mapping['gender'] ?? 'Gender'] ?? ''),
-                    'status' => 'Active',
-                ]
-            );
+            $updateData = [
+                'emp_number' => trim($data[$mapping['emp_number'] ?? 'Emp Number'] ?? ''),
+                'full_name' => trim($data[$mapping['full_name'] ?? 'Full Name'] ?? ''),
+                'nic' => trim($data[$mapping['nic'] ?? 'NIC'] ?? ''),
+                'phone' => trim($data[$mapping['phone'] ?? 'Phone'] ?? ''),
+                'designation' => trim($data[$mapping['designation'] ?? 'Designation'] ?? 'Teacher'),
+                'service_grade' => trim($data[$mapping['service_grade'] ?? 'Service Grade'] ?? 'Class 3-II'),
+                'epf_no' => trim($data[$mapping['epf_no'] ?? 'EPF No'] ?? ''),
+                'pension_no' => trim($data[$mapping['pension_no'] ?? 'Pension No'] ?? ''),
+                'gender' => trim($data[$mapping['gender'] ?? 'Gender'] ?? ''),
+                'status' => 'Active',
+            ];
 
-            // Handle Subjects column - link via teacher_subject pivot
+            // Check including soft-deleted records to prevent duplicates
+            $existing = Teacher::withTrashed()->where('employee_id', trim($empId))->first();
+            if ($existing) {
+                if ($existing->trashed()) {
+                    $existing->restore();
+                }
+                $existing->update($updateData);
+            } else {
+                Teacher::create(array_merge(['employee_id' => trim($empId)], $updateData));
+            }
+
+            // Handle Subjects column
             $subjectsStr = trim($data[$mapping['subjects'] ?? 'Subjects'] ?? '');
             if ($subjectsStr) {
+                $teacher = Teacher::withTrashed()->where('employee_id', trim($empId))->first();
                 $subjectNames = array_map('trim', explode(',', $subjectsStr));
                 $subjectIds = Subject::whereIn('name', $subjectNames)->pluck('id')->toArray();
                 if (!empty($subjectIds)) {
