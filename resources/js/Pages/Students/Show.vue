@@ -117,8 +117,8 @@ const age = computed(() => {
                                         <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
                                     </div>
                                     <div>
-                                        <span class="text-xs font-bold text-gray-400 uppercase">Parent / Guardian</span>
-                                        <p class="text-sm font-medium text-gray-900">{{ s.parent_name || '-' }}</p>
+                                        <span class="text-xs font-bold text-gray-400 uppercase">Guardian Name</span>
+                                        <p class="text-sm font-medium text-gray-900">{{ s.guardian_name || '-' }}</p>
                                     </div>
                                 </div>
                                 <div class="flex items-start gap-3">

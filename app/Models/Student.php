@@ -17,7 +17,7 @@ class Student extends Model
         'full_name',
         'grade',
         'class',
-        'parent_name',
+        'guardian_name',
         'parent_email',
         'contact_number',
         'address',

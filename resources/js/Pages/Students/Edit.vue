@@ -19,7 +19,7 @@ const form = useForm({
     admission_date: props.student.admission_date,
     grade: props.student.grade,
     class: props.student.class,
-    parent_name: props.student.parent_name,
+    guardian_name: props.student.guardian_name,
     parent_email: props.student.parent_email,
     contact_number: props.student.contact_number,
     address: props.student.address,
@@ -70,9 +70,9 @@ watch(() => form.full_name, (val) => {
     });
 });
 
-watch(() => form.parent_name, (val) => {
+watch(() => form.guardian_name, (val) => {
     if(val) {
-        form.parent_name = val.replace(/\w\S*/g, (txt) => {
+        form.guardian_name = val.replace(/\w\S*/g, (txt) => {
             return txt.charAt(0).toUpperCase() + txt.substr(1).toLowerCase();
         });
     }
@@ -225,8 +225,8 @@ const submit = () => {
                                 <h3 class="text-md font-bold text-[#2c5f2d] border-b pb-2">03. Contact Details</h3>
 
                                 <div>
-                                    <label class="block text-sm font-semibold text-gray-700 mb-2">Parent / Guardian Name</label>
-                                    <input v-model="form.parent_name" type="text" class="w-full bg-gray-50 border border-gray-200 rounded-lg p-2.5 text-sm focus:ring-[#2c5f2d] focus:border-[#2c5f2d]" placeholder="e.g. Sunil Perera">
+                                    <label class="block text-sm font-semibold text-gray-700 mb-2">Guardian Name</label>
+                                    <input v-model="form.guardian_name" type="text" class="w-full bg-gray-50 border border-gray-200 rounded-lg p-2.5 text-sm focus:ring-[#2c5f2d] focus:border-[#2c5f2d]" placeholder="e.g. Sunil Perera">
                                 </div>
 
                                 <div>

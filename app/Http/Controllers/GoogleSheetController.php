@@ -127,10 +127,10 @@ class GoogleSheetController extends Controller
 
         if ($type === 'students') {
             $students = Student::orderBy('grade')->orderBy('class')->orderBy('index_number')->get();
-            $headers = ['Index Number', 'Full Name', 'Gender', 'Grade', 'Class', 'Date of Birth', 'Parent Name', 'Contact', 'Address', 'Admission Date', 'Status'];
+            $headers = ['Index Number', 'Full Name', 'Gender', 'Grade', 'Class', 'Date of Birth', 'Guardian Name', 'Contact', 'Address', 'Admission Date', 'Status'];
             $rows = $students->map(fn($s) => [
                 $s->index_number, $s->full_name, $s->gender, $s->grade, $s->class,
-                $s->dob, $s->parent_name, $s->contact_number, $s->address, $s->admission_date, $s->status,
+                $s->dob, $s->guardian_name, $s->contact_number, $s->address, $s->admission_date, $s->status,
             ]);
             $filename = 'students_export_' . date('Y-m-d') . '.csv';
         } else {
@@ -153,13 +153,13 @@ class GoogleSheetController extends Controller
         $type = $request->input('type', 'students');
 
         if ($type === 'students') {
-            $headers = ['Index Number', 'Full Name', 'Gender', 'Grade', 'Class', 'Parent Name', 'Contact', 'Address', 'Admission Date'];
+            $headers = ['Index Number', 'Full Name', 'Gender', 'Grade', 'Class', 'Guardian Name', 'Contact', 'Address', 'Admission Date'];
             $sampleRows = [
-                ['STU-00001', 'Kamal Perera', 'Male', '6', '6-A', 'Nimal Perera', '0771234567', 'Rajagalathanna, Padiyathalawa', '2020-01-15'],
-                ['STU-00002', 'Sanduni Silva', 'Female', '6', '6-A', 'Anura Silva', '0769876543', 'Padiyathalawa Town, Ampara', '2020-01-15'],
-                ['STU-00003', 'Dinesh Bandara', 'Male', '7', '7-B', 'Sunil Bandara', '0712345678', 'Uhana, Ampara', '2019-01-20'],
-                ['STU-00004', 'Hiruni Jayawardena', 'Female', '7', '7-B', 'Mahesh Jayawardena', '0751122334', 'Dehiattakandiya, Ampara', '2019-01-20'],
-                ['STU-00005', 'Lakmal Fernando', 'Male', '8', '8-C', 'Chandana Fernando', '0789988776', 'Ampara Town', '2018-02-01'],
+                ['STU-00001', 'Kamal Perera', 'Male', '6', 'A', 'Nimal Perera', '0771234567', 'Rajagalathanna, Padiyathalawa', '2020-01-15'],
+                ['STU-00002', 'Sanduni Silva', 'Female', '6', 'A', 'Anura Silva', '0769876543', 'Padiyathalawa Town, Ampara', '2020-01-15'],
+                ['STU-00003', 'Dinesh Bandara', 'Male', '7', 'B', 'Sunil Bandara', '0712345678', 'Uhana, Ampara', '2019-01-20'],
+                ['STU-00004', 'Hiruni Jayawardena', 'Female', '7', 'B', 'Mahesh Jayawardena', '0751122334', 'Dehiattakandiya, Ampara', '2019-01-20'],
+                ['STU-00005', 'Lakmal Fernando', 'Male', '8', 'C', 'Chandana Fernando', '0789988776', 'Ampara Town', '2018-02-01'],
             ];
             $filename = 'student_template.csv';
         } else {
@@ -260,11 +260,16 @@ class GoogleSheetController extends Controller
                 'full_name' => trim($data[$mapping['full_name'] ?? 'Full Name'] ?? ''),
                 'grade' => trim($data[$mapping['grade'] ?? 'Grade'] ?? ''),
                 'class' => trim($data[$mapping['class'] ?? 'Class'] ?? ''),
-                'parent_name' => trim($data[$mapping['parent_name'] ?? 'Parent Name'] ?? ''),
+                'full_name' => trim($data[$mapping['full_name'] ?? 'Full Name'] ?? ''),
+                'grade' => trim($data[$mapping['grade'] ?? 'Grade'] ?? ''),
+                'class' => trim($data[$mapping['class'] ?? 'Class'] ?? ''),
+                'guardian_name' => trim($data[$mapping['guardian_name'] ?? 'Guardian Name'] ?? ''),
                 'contact_number' => trim($data[$mapping['contact_number'] ?? 'Contact'] ?? ''),
                 'gender' => trim($data[$mapping['gender'] ?? 'Gender'] ?? ''),
                 'address' => trim($data[$mapping['address'] ?? 'Address'] ?? ''),
+                'dob' => $this->parseDate($data[$mapping['dob'] ?? 'Date of Birth'] ?? null),
                 'admission_date' => $this->parseDate($data[$mapping['admission_date'] ?? 'Admission Date'] ?? null),
+                'parent_email' => trim($data[$mapping['parent_email'] ?? 'Parent Email'] ?? ''),
                 'sync_source' => 'google_sheet',
                 'status' => 'Active',
             ];
@@ -288,11 +293,8 @@ class GoogleSheetController extends Controller
 
     /**
      * Import teachers with soft-delete awareness.
-<<<<<<< HEAD
      * Uses Emp Number as the primary identifier.
      * Auto-generates Employee ID if missing.
-=======
->>>>>>> 3970adde763a167c3f37c27ec1616522bb94eba0
      */
     private function importTeachers($rows, $headers, $mapping)
     {
@@ -306,7 +308,6 @@ class GoogleSheetController extends Controller
             $empNumber = trim($data[$mapping['emp_number'] ?? 'Emp Number'] ?? '');
             if (!$empNumber) continue;
 
-<<<<<<< HEAD
             // Auto-generate employee_id if not provided
             $empId = "EMP-{$empNumber}";
 
@@ -320,6 +321,12 @@ class GoogleSheetController extends Controller
                 'epf_no' => trim($data[$mapping['epf_no'] ?? 'EPF No'] ?? ''),
                 'pension_no' => trim($data[$mapping['pension_no'] ?? 'Pension No'] ?? ''),
                 'gender' => trim($data[$mapping['gender'] ?? 'Gender'] ?? ''),
+                'title' => trim($data[$mapping['title'] ?? 'Title'] ?? 'Mr'),
+                'dob' => $this->parseDate($data[$mapping['dob'] ?? 'Date of Birth'] ?? null),
+                'address' => trim($data[$mapping['address'] ?? 'Address'] ?? ''),
+                'email' => trim($data[$mapping['email'] ?? 'Email'] ?? ''),
+                'appointment_date' => $this->parseDate($data[$mapping['appointment_date'] ?? 'Appointment Date'] ?? null),
+                'date_joined_school' => $this->parseDate($data[$mapping['date_joined_school'] ?? 'Date Joined School'] ?? null),
                 'status' => 'Active',
             ];
 
@@ -329,31 +336,12 @@ class GoogleSheetController extends Controller
                 ->where('emp_number', $empNumber)
                 ->orWhere('employee_id', $empId)
                 ->first();
-
-=======
-            $updateData = [
-                'emp_number' => trim($data[$mapping['emp_number'] ?? 'Emp Number'] ?? ''),
-                'full_name' => trim($data[$mapping['full_name'] ?? 'Full Name'] ?? ''),
-                'nic' => trim($data[$mapping['nic'] ?? 'NIC'] ?? ''),
-                'phone' => trim($data[$mapping['phone'] ?? 'Phone'] ?? ''),
-                'designation' => trim($data[$mapping['designation'] ?? 'Designation'] ?? 'Teacher'),
-                'service_grade' => trim($data[$mapping['service_grade'] ?? 'Service Grade'] ?? 'Class 3-II'),
-                'epf_no' => trim($data[$mapping['epf_no'] ?? 'EPF No'] ?? ''),
-                'pension_no' => trim($data[$mapping['pension_no'] ?? 'Pension No'] ?? ''),
-                'gender' => trim($data[$mapping['gender'] ?? 'Gender'] ?? ''),
-                'status' => 'Active',
-            ];
-
-            // Check including soft-deleted records to prevent duplicates
-            $existing = Teacher::withTrashed()->where('employee_id', trim($empId))->first();
->>>>>>> 3970adde763a167c3f37c27ec1616522bb94eba0
             if ($existing) {
                 if ($existing->trashed()) {
                     $existing->restore();
                 }
                 $existing->update($updateData);
             } else {
-<<<<<<< HEAD
                 // Ensure employee_id is unique before creating
                 if (Teacher::withTrashed()->where('employee_id', $empId)->exists()) {
                     $empId .= '-' . uniqid(); // Fallback for very rare collisions
@@ -371,19 +359,6 @@ class GoogleSheetController extends Controller
                     if (!empty($subjectIds)) {
                         $teacher->subjects()->syncWithoutDetaching($subjectIds);
                     }
-=======
-                Teacher::create(array_merge(['employee_id' => trim($empId)], $updateData));
-            }
-
-            // Handle Subjects column
-            $subjectsStr = trim($data[$mapping['subjects'] ?? 'Subjects'] ?? '');
-            if ($subjectsStr) {
-                $teacher = Teacher::withTrashed()->where('employee_id', trim($empId))->first();
-                $subjectNames = array_map('trim', explode(',', $subjectsStr));
-                $subjectIds = Subject::whereIn('name', $subjectNames)->pluck('id')->toArray();
-                if (!empty($subjectIds)) {
-                    $teacher->subjects()->syncWithoutDetaching($subjectIds);
->>>>>>> 3970adde763a167c3f37c27ec1616522bb94eba0
                 }
             }
 
@@ -401,10 +376,13 @@ class GoogleSheetController extends Controller
             'full_name' => ['name', 'full name', 'student name'],
             'grade' => ['grade', 'class grade'],
             'class' => ['class', 'section', 'division'],
-            'parent_name' => ['parent', 'guardian', 'parent name'],
+            'guardian_name' => ['parent', 'guardian', 'parent name', 'guardian name'],
             'contact_number' => ['contact', 'phone', 'mobile'],
             'gender' => ['gender', 'sex'],
             'address' => ['address', 'home address'],
+            'dob' => ['dob', 'date of birth', 'birth date'],
+            'parent_email' => ['parent email', 'guardian email', 'email'],
+            'admission_date' => ['admission date', 'date of admission'],
         ];
 
         foreach ($synonyms as $field => $terms) {
@@ -433,6 +411,12 @@ class GoogleSheetController extends Controller
             'pension_no' => ['pension', 'pension no', 'pension number'],
             'gender' => ['gender', 'sex'],
             'subjects' => ['subjects', 'subject', 'teaching subjects'],
+            'title' => ['title', 'salutation'],
+            'dob' => ['dob', 'date of birth'],
+            'address' => ['address', 'residential address'],
+            'email' => ['email', 'email address'],
+            'appointment_date' => ['appointment date', 'date of appointment'],
+            'date_joined_school' => ['date joined', 'date joined school'],
         ];
 
         foreach ($synonyms as $field => $terms) {

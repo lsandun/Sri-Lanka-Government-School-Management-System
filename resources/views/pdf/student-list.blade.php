@@ -38,7 +38,7 @@
             <h2 class="report-title">
                 @if($type === 'class_list') Class Name List
                 @elseif($type === 'student_signature') Student Attendance Sheet
-                @elseif($type === 'parent_signature') Parent Meeting Attendance
+                @elseif($type === 'parent_signature') Guardian Meeting Attendance
                 @else Student List @endif
             </h2>
             <div class="meta-info">
@@ -56,7 +56,7 @@
                 
                 @if($type === 'parent_signature')
                     <th>Student Name</th>
-                    <th>Parent Name</th>
+                    <th>Guardian Name</th>
                     <th class="w-small">NIC No</th>
                     <th class="w-sig">Signature</th>
                 @elseif($type === 'student_signature')
@@ -80,7 +80,7 @@
                 
                 @if($type === 'parent_signature')
                     <td>{{ $student->full_name }}</td>
-                    <td>{{ $student->parent_name }}</td>
+                    <td>{{ $student->guardian_name }}</td>
                     <td></td> <!-- NIC Empty for filling -->
                     <td></td> <!-- Signature Empty -->
                 @elseif($type === 'student_signature')
@@ -91,7 +91,7 @@
                 @else
                     <td>{{ $student->full_name }}</td>
                     <td class="w-gender">{{ $student->gender == 'Male' ? 'M' : 'F' }}</td>
-                    <td>{{ $student->parent_name }}</td>
+                    <td>{{ $student->guardian_name }}</td>
                     <td>{{ $student->contact_number }}</td>
                 @endif
             </tr>

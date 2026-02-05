@@ -25,7 +25,7 @@ class StudentController extends Controller
             $query->where(function ($q) use ($search) {
                 $q->where('full_name', 'like', "%{$search}%")
                   ->orWhere('index_number', 'like', "%{$search}%")
-                  ->orWhere('parent_name', 'like', "%{$search}%")
+                  ->orWhere('guardian_name', 'like', "%{$search}%")
                   ->orWhere('contact_number', 'like', "%{$search}%");
             });
         }
@@ -121,7 +121,7 @@ class StudentController extends Controller
             'dob'          => 'nullable|date',
             'gender'       => 'nullable',
             'address'      => 'nullable',
-            'parent_name'  => 'nullable',
+            'guardian_name'  => 'nullable',
             'admission_date' => 'required|date',
             'contact_number' => ['nullable', 'regex:/^0[0-9]{9}$/'],
             'parent_email' => 'nullable|email',
@@ -144,7 +144,7 @@ class StudentController extends Controller
             'dob'          => $request->dob,
             'gender'       => $request->gender,
             'address'      => $request->address,
-            'parent_name'  => $request->parent_name,
+            'guardian_name'  => $request->guardian_name,
             'admission_date' => $validated['admission_date'],
             'contact_number' => $request->contact_number,
             'parent_email' => $request->parent_email,
@@ -173,7 +173,7 @@ class StudentController extends Controller
             'dob'          => 'nullable|date',
             'gender'       => 'nullable',
             'address'      => 'nullable',
-            'parent_name'  => 'nullable',
+            'guardian_name'  => 'nullable',
             'admission_date' => 'required|date',
             'contact_number' => ['nullable', 'regex:/^0[0-9]{9}$/'],
             'parent_email' => 'nullable|email',
@@ -200,7 +200,7 @@ class StudentController extends Controller
             'dob'          => $request->dob,
             'gender'       => $request->gender,
             'address'      => $request->address,
-            'parent_name'  => $request->parent_name,
+            'guardian_name'  => $request->guardian_name,
             'admission_date' => $validated['admission_date'],
             'contact_number' => $request->contact_number,
             'parent_email' => $request->parent_email,

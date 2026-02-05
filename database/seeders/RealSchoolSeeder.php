@@ -443,7 +443,7 @@ class RealSchoolSeeder extends Seeder
                             'admission_date' => Carbon::now()->subYears($level - 5)->subMonths(rand(0, 3))->format('Y-m-d'),
                             'grade'          => (string) $level,
                             'class'          => $cls->name,
-                            'parent_name'    => "{$parentFirst} {$last}",
+                            'guardian_name'    => "{$parentFirst} {$last}",
                             'contact_number' => '07' . rand(10000000, 99999999),
                             'address'        => $addresses[array_rand($addresses)],
                             'status'         => 'Active',
