@@ -288,8 +288,11 @@ class GoogleSheetController extends Controller
 
     /**
      * Import teachers with soft-delete awareness.
+<<<<<<< HEAD
      * Uses Emp Number as the primary identifier.
      * Auto-generates Employee ID if missing.
+=======
+>>>>>>> 3970adde763a167c3f37c27ec1616522bb94eba0
      */
     private function importTeachers($rows, $headers, $mapping)
     {
@@ -303,6 +306,7 @@ class GoogleSheetController extends Controller
             $empNumber = trim($data[$mapping['emp_number'] ?? 'Emp Number'] ?? '');
             if (!$empNumber) continue;
 
+<<<<<<< HEAD
             // Auto-generate employee_id if not provided
             $empId = "EMP-{$empNumber}";
 
@@ -326,12 +330,30 @@ class GoogleSheetController extends Controller
                 ->orWhere('employee_id', $empId)
                 ->first();
 
+=======
+            $updateData = [
+                'emp_number' => trim($data[$mapping['emp_number'] ?? 'Emp Number'] ?? ''),
+                'full_name' => trim($data[$mapping['full_name'] ?? 'Full Name'] ?? ''),
+                'nic' => trim($data[$mapping['nic'] ?? 'NIC'] ?? ''),
+                'phone' => trim($data[$mapping['phone'] ?? 'Phone'] ?? ''),
+                'designation' => trim($data[$mapping['designation'] ?? 'Designation'] ?? 'Teacher'),
+                'service_grade' => trim($data[$mapping['service_grade'] ?? 'Service Grade'] ?? 'Class 3-II'),
+                'epf_no' => trim($data[$mapping['epf_no'] ?? 'EPF No'] ?? ''),
+                'pension_no' => trim($data[$mapping['pension_no'] ?? 'Pension No'] ?? ''),
+                'gender' => trim($data[$mapping['gender'] ?? 'Gender'] ?? ''),
+                'status' => 'Active',
+            ];
+
+            // Check including soft-deleted records to prevent duplicates
+            $existing = Teacher::withTrashed()->where('employee_id', trim($empId))->first();
+>>>>>>> 3970adde763a167c3f37c27ec1616522bb94eba0
             if ($existing) {
                 if ($existing->trashed()) {
                     $existing->restore();
                 }
                 $existing->update($updateData);
             } else {
+<<<<<<< HEAD
                 // Ensure employee_id is unique before creating
                 if (Teacher::withTrashed()->where('employee_id', $empId)->exists()) {
                     $empId .= '-' . uniqid(); // Fallback for very rare collisions
@@ -349,6 +371,19 @@ class GoogleSheetController extends Controller
                     if (!empty($subjectIds)) {
                         $teacher->subjects()->syncWithoutDetaching($subjectIds);
                     }
+=======
+                Teacher::create(array_merge(['employee_id' => trim($empId)], $updateData));
+            }
+
+            // Handle Subjects column
+            $subjectsStr = trim($data[$mapping['subjects'] ?? 'Subjects'] ?? '');
+            if ($subjectsStr) {
+                $teacher = Teacher::withTrashed()->where('employee_id', trim($empId))->first();
+                $subjectNames = array_map('trim', explode(',', $subjectsStr));
+                $subjectIds = Subject::whereIn('name', $subjectNames)->pluck('id')->toArray();
+                if (!empty($subjectIds)) {
+                    $teacher->subjects()->syncWithoutDetaching($subjectIds);
+>>>>>>> 3970adde763a167c3f37c27ec1616522bb94eba0
                 }
             }
 
