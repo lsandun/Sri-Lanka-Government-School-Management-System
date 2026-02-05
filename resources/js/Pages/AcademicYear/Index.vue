@@ -33,6 +33,16 @@ const destroy = (id) => {
         router.delete(route('academic-years.destroy', id));
     }
 };
+
+const formatDate = (dateString) => {
+    if (!dateString) return '';
+    const date = new Date(dateString);
+    return date.toLocaleDateString('en-US', { 
+        year: 'numeric', 
+        month: 'short', 
+        day: '2-digit' 
+    });
+};
 </script>
 
 <template>
@@ -51,7 +61,7 @@ const destroy = (id) => {
                     <div>
                         <p class="text-green-200 text-xs font-bold uppercase tracking-wide">Current Academic Year</p>
                         <h2 class="text-3xl font-bold mt-1">{{ currentYear.name }}</h2>
-                        <p class="text-green-100 mt-1">{{ currentYear.start_date }} to {{ currentYear.end_date }}</p>
+                        <p class="text-green-100 mt-1">{{ formatDate(currentYear.start_date) }} to {{ formatDate(currentYear.end_date) }}</p>
                     </div>
                     <div class="text-center">
                         <p class="text-green-200 text-xs font-bold uppercase">Active Term</p>
@@ -102,7 +112,7 @@ const destroy = (id) => {
                         </div>
                         <div>
                             <p class="font-bold text-gray-900">{{ year.name }}</p>
-                            <p class="text-xs text-gray-500">{{ year.start_date }} - {{ year.end_date }} | Term {{ year.current_term }}</p>
+                            <p class="text-xs text-gray-500">{{ formatDate(year.start_date) }} - {{ formatDate(year.end_date) }} | Term {{ year.current_term }}</p>
                         </div>
                         <span v-if="year.is_current" class="px-2 py-0.5 bg-green-100 text-green-700 rounded-full text-xs font-bold">Active</span>
                     </div>

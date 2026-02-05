@@ -12,11 +12,13 @@ class TeacherController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Teacher::query()->with('subjects'); // Eager load subjects
-
-        // Status Filter
         $status = $request->input('status', 'Active');
-        $query->where('status', $status);
+
+        if ($status === 'trashed') {
+            $query = Teacher::onlyTrashed()->with('subjects');
+        } else {
+            $query = Teacher::query()->with('subjects')->where('status', $status);
+        }
         
         if ($request->filled('search')) {
             $search = $request->search;
@@ -27,9 +29,12 @@ class TeacherController extends Controller
             });
         }
 
+        $trashedCount = Teacher::onlyTrashed()->count();
+
         return Inertia::render('Teachers/Index', [
             'teachers' => $query->latest()->paginate(10)->withQueryString(),
             'filters' => $request->only(['search', 'status']),
+            'trashedCount' => $trashedCount,
         ]);
     }
 
@@ -37,7 +42,6 @@ class TeacherController extends Controller
     {
         $teacher->load('subjects');
 
-        // Get allocations for this teacher
         $allocations = \App\Models\ClassSubjectTeacher::where('teacher_id', $teacher->id)
             ->with(['subject', 'schoolClass.grade'])
             ->get()
@@ -47,7 +51,6 @@ class TeacherController extends Controller
                 'grade' => $a->schoolClass->grade->name ?? '-',
             ]);
 
-        // Calculate workload
         $timetableCount = \App\Models\TimetableEntry::where('teacher_id', $teacher->id)->count();
 
         return Inertia::render('Teachers/Show', [
@@ -59,14 +62,10 @@ class TeacherController extends Controller
 
     public function create()
     {
-        // 1. Fetch distict existing values
-        // Strategy for JSON: Fetch all, pluck, flatten, unique
         $allSubjects = Teacher::whereNotNull('subject')->pluck('subject')->flatten()->toArray();
         $dbSubjects = array_values(array_unique($allSubjects));
-
         $dbGrades = Teacher::distinct()->whereNotNull('service_grade')->pluck('service_grade')->toArray();
 
-        // 2. Define defaults
         $defaultSubjects = [
             'Sinhala', 'English', 'Mathematics', 'Science', 'History', 'Religion', 
             'Information Technology', 'Tamil', 'Geography', 'Civics', 'Health Science', 
@@ -77,10 +76,8 @@ class TeacherController extends Controller
             'Class 1', 'Class 2-I', 'Class 2-II', 'Class 3-I', 'Class 3-II', 'Intern'
         ];
 
-        // 3. Merge and Unique
         $subjects = array_values(array_unique(array_merge($defaultSubjects, $dbSubjects)));
         $grades = array_values(array_unique(array_merge($defaultGrades, $dbGrades)));
-
         sort($subjects);
         sort($grades);
 
@@ -101,9 +98,8 @@ class TeacherController extends Controller
             'address'         => 'required|string',
             'phone'           => ['required', 'string', 'regex:/^0[0-9]{9}$/'],
             'email'           => 'nullable|email',
-
             'employee_id'     => 'required|unique:teachers',
-            'emp_number'      => 'nullable|string|max:50', // Official Government Emp Number
+            'emp_number'      => 'nullable|string|max:50',
             'epf_no'          => 'nullable|string',
             'pension_no'      => 'nullable|string',
             'designation'     => 'required|string',
@@ -111,7 +107,6 @@ class TeacherController extends Controller
             'subject'         => 'nullable|array',
             'appointment_date'=> 'required|date',
             'date_joined_school' => 'required|date',
-
             'photo'           => 'nullable|image|max:2048',
         ], [
             'nic.regex' => 'Invalid NIC format (e.g., 901234567V or 199012345678).',
@@ -133,7 +128,6 @@ class TeacherController extends Controller
             'address'          => $validated['address'],
             'phone'            => $validated['phone'],
             'email'            => $request->email,
-
             'employee_id'      => $validated['employee_id'],
             'emp_number'       => $request->emp_number,
             'epf_no'           => $request->epf_no,
@@ -143,7 +137,6 @@ class TeacherController extends Controller
             'subject'          => $request->subject,
             'appointment_date' => $validated['appointment_date'],
             'date_joined_school' => $validated['date_joined_school'],
-
             'photo_path'       => $path,
             'status'           => 'Active',
         ]);
@@ -153,13 +146,10 @@ class TeacherController extends Controller
 
     public function edit(Teacher $teacher)
     {
-        // 1. Fetch distict existing values
         $allSubjects = Teacher::whereNotNull('subject')->pluck('subject')->flatten()->toArray();
         $dbSubjectsClean = array_values(array_unique($allSubjects));
-
         $dbGrades = Teacher::distinct()->whereNotNull('service_grade')->pluck('service_grade')->toArray();
 
-        // 2. Define defaults
         $defaultSubjects = [
             'Sinhala', 'English', 'Mathematics', 'Science', 'History', 'Religion', 
             'Information Technology', 'Tamil', 'Geography', 'Civics', 'Health Science', 
@@ -170,10 +160,8 @@ class TeacherController extends Controller
             'Class 1', 'Class 2-I', 'Class 2-II', 'Class 3-I', 'Class 3-II', 'Intern'
         ];
 
-        // 3. Merge and Unique
         $subjects = array_values(array_unique(array_merge($defaultSubjects, $dbSubjectsClean)));
         $grades = array_values(array_unique(array_merge($defaultGrades, $dbGrades)));
-
         sort($subjects);
         sort($grades);
 
@@ -195,9 +183,8 @@ class TeacherController extends Controller
             'address'         => 'required|string',
             'phone'           => ['required', 'string', 'regex:/^0[0-9]{9}$/'],
             'email'           => 'nullable|email',
-
             'employee_id'     => 'required|unique:teachers,employee_id,' . $teacher->id,
-            'emp_number'      => 'nullable|string|max:50', // Official Government Emp Number
+            'emp_number'      => 'nullable|string|max:50',
             'epf_no'          => 'nullable|string',
             'pension_no'      => 'nullable|string',
             'designation'     => 'required|string',
@@ -205,7 +192,6 @@ class TeacherController extends Controller
             'subject'         => 'nullable|array',
             'appointment_date'=> 'required|date',
             'date_joined_school' => 'required|date',
-
             'photo'           => 'nullable|image|max:2048',
         ], [
             'nic.regex' => 'Invalid NIC format (e.g., 901234567V or 199012345678).',
@@ -233,7 +219,6 @@ class TeacherController extends Controller
             'address'          => $validated['address'],
             'phone'            => $validated['phone'],
             'email'            => $request->email,
-
             'employee_id'      => $validated['employee_id'],
             'emp_number'       => $request->emp_number,
             'epf_no'           => $request->epf_no,
@@ -243,31 +228,45 @@ class TeacherController extends Controller
             'subject'          => $request->subject,
             'appointment_date' => $validated['appointment_date'],
             'date_joined_school' => $validated['date_joined_school'],
-
             'photo_path'       => $path,
         ]);
 
         return redirect()->route('teachers.index')->with('success', 'Teacher details updated successfully.');
     }
 
+    /** Soft delete - moves to trash */
     public function destroy(Teacher $teacher)
     {
+        $teacher->delete();
+        return redirect()->route('teachers.index')->with('success', 'Teacher moved to Trash. Can be restored within 30 days.');
+    }
+
+    /** Restore a soft-deleted teacher */
+    public function restore(int $id)
+    {
+        $teacher = Teacher::onlyTrashed()->findOrFail($id);
+        $teacher->restore();
+        return redirect()->route('teachers.index', ['status' => 'trashed'])->with('success', 'Teacher restored successfully.');
+    }
+
+    /** Permanently delete a soft-deleted teacher */
+    public function forceDestroy(int $id)
+    {
+        $teacher = Teacher::onlyTrashed()->findOrFail($id);
         if ($teacher->photo_path) {
             $relativePath = str_replace('storage/', '', $teacher->photo_path);
             if (Storage::disk('public')->exists($relativePath)) {
                 Storage::disk('public')->delete($relativePath);
             }
         }
-        $teacher->delete();
-        return redirect()->route('teachers.index')->with('success', 'Teacher removed successfully.');
+        $teacher->forceDelete();
+        return redirect()->route('teachers.index', ['status' => 'trashed'])->with('success', 'Teacher permanently deleted.');
     }
 
     public function exportPdf(Request $request)
     {
-        // Fetch teachers ordered by service grade or ID
         $teachers = Teacher::orderBy('employee_id')->get();
 
-        // Fetch Dynamic Settings
         $settings = \App\Models\Setting::all()->pluck('value', 'key');
         $schoolName = $settings['school_name'] ?? 'School Management System';
         $schoolLogo = $settings['school_logo'] ?? null;
@@ -277,7 +276,6 @@ class TeacherController extends Controller
              $logoPath = public_path($schoolLogo);
         }
 
-        // Get selected columns (default to all if not specified)
         $selectedColumns = $request->input('columns');
         if (is_string($selectedColumns)) {
             $selectedColumns = explode(',', $selectedColumns);
@@ -286,7 +284,6 @@ class TeacherController extends Controller
             $selectedColumns = ['employee_id', 'full_name', 'designation', 'service_grade', 'appointment_date', 'subject'];
         }
 
-        // Report type: 'list' or 'signature'
         $reportType = $request->input('report_type', 'list');
 
         $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.teacher-list', [
@@ -297,7 +294,6 @@ class TeacherController extends Controller
             'reportType' => $reportType,
         ]);
 
-        // Set paper orientation based on column count
         if (count($selectedColumns) > 6 || $reportType === 'signature') {
             $pdf->setPaper('a4', 'landscape');
         }

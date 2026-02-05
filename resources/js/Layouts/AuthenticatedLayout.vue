@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
-import { HomeIcon, UserGroupIcon, AcademicCapIcon, Cog6ToothIcon, BriefcaseIcon, CalendarIcon, ClipboardDocumentListIcon, CloudArrowDownIcon, DocumentChartBarIcon } from '@heroicons/vue/24/outline';
+import { HomeIcon, UserGroupIcon, AcademicCapIcon, Cog6ToothIcon, BriefcaseIcon, CalendarIcon, ClipboardDocumentListIcon, CloudArrowDownIcon, DocumentChartBarIcon, PresentationChartBarIcon } from '@heroicons/vue/24/outline';
 
 const showingNavigationDropdown = ref(false);
 const showingUserDropdown = ref(false);
@@ -23,6 +23,7 @@ const navItems = computed(() => {
         items.push(
             { name: 'Academic Year', route: 'academic-years.index', icon: ClipboardDocumentListIcon },
             { name: 'Google Sheets', route: 'google-sheets.index', icon: CloudArrowDownIcon },
+            { name: 'Result Analysis', route: 'result-analysis.index', icon: PresentationChartBarIcon },
             { name: 'Settings', route: 'settings.edit', icon: Cog6ToothIcon },
         );
     }
@@ -31,6 +32,7 @@ const navItems = computed(() => {
 });
 
 const schoolName = usePage().props.app_settings?.school_name || 'AM/Rajagalathanna MV';
+const schoolLogo = usePage().props.app_settings?.school_logo;
 
 const flash = computed(() => usePage().props.flash);
 </script>
@@ -42,10 +44,17 @@ const flash = computed(() => usePage().props.flash);
              :class="showingNavigationDropdown ? 'translate-x-0' : '-translate-x-full md:translate-x-0'">
             
             <!-- Logo Area -->
-            <div class="flex items-center justify-center h-24 bg-[#1e4420]/50 border-b border-[#3a7a3b]/30 backdrop-blur-sm px-4 text-center">
-                <div class="flex flex-col items-center">
-                    <span class="text-lg font-bold tracking-wider uppercase font-sans leading-tight">{{ schoolName }}</span>
-                    <span class="text-[10px] text-green-200 mt-1 uppercase tracking-widest">Management System</span>
+            <div class="flex items-center justify-center min-h-[5rem] py-4 bg-[#1e4420]/50 border-b border-[#3a7a3b]/30 backdrop-blur-sm px-3 text-center transition-all duration-300">
+                <div class="flex flex-col items-center w-full">
+                    <!-- Logo Implementation: Prioritize Logo if available -->
+                    <img v-if="schoolLogo" :src="`/${schoolLogo}`" alt="School Logo" class="h-16 w-auto object-contain mb-2 drop-shadow-md" />
+                    
+                    <!-- Text Fallback / Complement with Better Typography -->
+                    <span v-if="!schoolLogo" class="text-sm md:text-base font-bold tracking-wide uppercase font-sans leading-normal break-words w-full px-1 text-white/90">
+                        {{ schoolName }}
+                    </span>
+                    
+                    <span class="text-[10px] text-green-200 mt-1 uppercase tracking-widest font-medium opacity-80">Management System</span>
                 </div>
             </div>
 
@@ -70,12 +79,7 @@ const flash = computed(() => usePage().props.flash);
             </nav>
             
             <!-- Bottom Info -->
-            <div class="absolute bottom-0 w-full p-4">
-                 <div class="bg-[#1e4420]/50 rounded-lg p-4 text-center">
-                    <p class="text-xs text-green-200">Current Session</p>
-                    <p class="text-xs font-bold text-white mt-1">{{ new Date().toLocaleDateString() }}</p>
-                 </div>
-            </div>
+            <!-- Bottom Info Removed as per request to fix overlap -->
         </aside>
 
         <!-- Main Content Wrapper -->
