@@ -35,15 +35,28 @@ class StudentController extends Controller
         }
 
         if ($request->filled('class')) {
-            $query->where('class', $request->class);
+            $class = $request->class;
+            // Handle both "A" and "6-A" formats (Legacy data support)
+            $query->where(function($q) use ($class) {
+                $q->where('class', $class)
+                  ->orWhere('class', 'LIKE', "%-{$class}");
+            });
         }
 
         $trashedCount = Student::onlyTrashed()->count();
+
+        // Fetch active grades from settings
+        $settings = \App\Models\SystemSetting::where('key', 'active_grades')->first();
+        // Ensure it is a plain array (list)
+        $activeGrades = $settings ? array_values((array)$settings->value) : range(1, 13); // Default to 1-13 if not set
+
+        \Illuminate\Support\Facades\Log::info('Active Grades sent to Student Index:', ['grades' => $activeGrades]);
 
         return Inertia::render('Students/Index', [
             'students' => $query->latest()->paginate(10)->withQueryString(),
             'filters' => $request->only(['grade', 'class', 'status', 'search']),
             'trashedCount' => $trashedCount,
+            'activeGrades' => $activeGrades,
         ]);
     }
 
@@ -72,7 +85,12 @@ class StudentController extends Controller
         }
 
         if ($request->filled('class')) {
-            $query->where('class', $request->class);
+            $class = $request->class;
+            // Handle both "A" and "6-A" formats for PDF export too
+            $query->where(function($q) use ($class) {
+                $q->where('class', $class)
+                  ->orWhere('class', 'LIKE', "%-{$class}");
+            });
         }
 
         $students = $query->orderBy('grade')->orderBy('class')->orderBy('index_number')->get();

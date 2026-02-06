@@ -10,6 +10,7 @@ const props = defineProps({
     students: Object,
     filters: Object,
     trashedCount: { type: Number, default: 0 },
+    activeGrades: { type: Array, default: () => [] },
 });
 
 const search = ref(props.filters.search || '');
@@ -40,11 +41,18 @@ const primaryClasses = ['A', 'B', 'C', 'D', 'E', 'F'];
 const alStreams = ['Physical Science', 'Biological Science', 'Commerce', 'Arts', 'Technology'];
 
 const availableClasses = computed(() => {
-    if (!form.value.grade) return [];
+    // If no grade selected, show ALL possible classes/streams
+    if (!form.value.grade) {
+        return [...primaryClasses, ...alStreams];
+    }
+    
     const gradeNum = parseInt(form.value.grade);
-    if (gradeNum >= 1 && gradeNum <= 11) return primaryClasses;
-    if (gradeNum === 12 || gradeNum === 13) return alStreams;
-    return [];
+    
+    // Advanced Level Grades (12-13)
+    if (gradeNum >= 12) return alStreams;
+    
+    // Ordinary Level / Primary Grades (1-11)
+    return primaryClasses;
 });
 
 watch(form, (val) => {
@@ -148,7 +156,7 @@ const daysUntilPurge = (deletedAt) => {
 
                 <select v-if="!isTrashed" v-model="form.grade" class="border-gray-300 focus:border-[#2c5f2d] focus:ring-[#2c5f2d] rounded-md shadow-sm text-sm p-2 w-32">
                     <option value="">All Grades</option>
-                    <option v-for="i in 13" :key="i" :value="i">Grade {{ i }}</option>
+                    <option v-for="grade in activeGrades" :key="grade" :value="grade">Grade {{ grade }}</option>
                 </select>
 
                 <select v-if="!isTrashed" v-model="form.class" class="border-gray-300 focus:border-[#2c5f2d] focus:ring-[#2c5f2d] rounded-md shadow-sm text-sm p-2 w-40">
