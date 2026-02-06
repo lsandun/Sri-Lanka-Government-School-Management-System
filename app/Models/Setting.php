@@ -13,4 +13,8 @@ class Setting extends Model
     // protected $timestamps = false; 
 
     protected $fillable = ['key', 'value'];
+
+    protected $casts = [
+        'value' => 'json', // Ensures JSON storage/retrieval (MUST match SystemSetting)
+    ];
 }
