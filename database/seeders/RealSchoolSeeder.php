@@ -153,6 +153,7 @@ class RealSchoolSeeder extends Seeder
             'Creative Activities' => ['code' => 'CREATE', 'color' => '#f472b6', 'cat' => 'primary', 'label' => 'Primary', 'periods' => 3],
             'Life Skills' => ['code' => 'LIFE', 'color' => '#fca5a5', 'cat' => 'primary', 'label' => 'Primary', 'periods' => 3],
             'Computer Awareness' => ['code' => 'COMP', 'color' => '#67e8f9', 'cat' => 'primary', 'label' => 'Primary', 'periods' => 2],
+            'Library' => ['code' => 'LIB', 'color' => '#a7f3d0', 'cat' => 'primary', 'label' => 'Primary', 'periods' => 1],
 
             // ===== CORE SUBJECTS (Grades 6-11 O/L) =====
             'Buddhism'              => ['code' => 'BUD',   'color' => '#fcd34d', 'cat' => 'core',     'label' => 'Core Subjects',            'periods' => 2],
@@ -518,6 +519,7 @@ class RealSchoolSeeder extends Seeder
             'Creative Activities' => 3,
             'Life Skills' => 3,
             'Computer Awareness' => 2,
+            'Library' => 1,
         ];
 
         foreach ($primary as $subName => $periods) {

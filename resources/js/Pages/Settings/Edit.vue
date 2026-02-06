@@ -1,6 +1,6 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, useForm, Link } from '@inertiajs/vue3';
 import { ref, computed } from 'vue';
 import { Cropper } from 'vue-advanced-cropper';
 import 'vue-advanced-cropper/dist/style.css';
@@ -440,9 +440,19 @@ const submit = () => {
                 <!-- Right Form Area -->
                 <div class="lg:w-2/3">
                     <form @submit.prevent="submit" class="bg-white shadow-sm sm:rounded-xl overflow-hidden border border-gray-100">
-                        <div class="px-8 py-6 border-b border-gray-100 bg-gray-50/30">
-                            <h3 class="text-lg font-bold text-gray-900">School Identity</h3>
-                            <p class="text-sm text-gray-500 mt-1">Manage how your school appears in reports and the dashboard.</p>
+                        <div class="px-8 py-6 border-b border-gray-100 bg-gray-50/30 flex justify-between items-center">
+                            <div>
+                                <h1 class="text-3xl font-extrabold text-gray-900 tracking-tight">System Configuration</h1>
+                                <p class="text-gray-500 mt-2">Manage school profile, timings, and core settings.</p>
+                            </div>
+                            <div class="flex items-center gap-3">
+                                <Link :href="route('subjects.index')" class="bg-white border border-gray-300 text-gray-700 px-4 py-2 rounded-lg font-medium hover:bg-gray-50 transition-colors shadow-sm flex items-center gap-2">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+                                    </svg>
+                                    Manage Subjects
+                                </Link>
+                            </div>
                         </div>
 
                         <div class="p-8 space-y-8">

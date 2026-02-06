@@ -62,23 +62,14 @@ class TeacherController extends Controller
 
     public function create()
     {
-        $allSubjects = Teacher::whereNotNull('subject')->pluck('subject')->flatten()->toArray();
-        $dbSubjects = array_values(array_unique($allSubjects));
-        $dbGrades = Teacher::distinct()->whereNotNull('service_grade')->pluck('service_grade')->toArray();
-
-        $defaultSubjects = [
-            'Sinhala', 'English', 'Mathematics', 'Science', 'History', 'Religion', 
-            'Information Technology', 'Tamil', 'Geography', 'Civics', 'Health Science', 
-            'Art', 'Music', 'Dancing'
-        ];
+        // Fetch all subjects from the centralized Subject model
+        $subjects = \App\Models\Subject::orderBy('name')->pluck('name')->toArray();
         
+        $dbGrades = Teacher::distinct()->whereNotNull('service_grade')->pluck('service_grade')->toArray();
         $defaultGrades = [
             'Class 1', 'Class 2-I', 'Class 2-II', 'Class 3-I', 'Class 3-II', 'Intern'
         ];
-
-        $subjects = array_values(array_unique(array_merge($defaultSubjects, $dbSubjects)));
         $grades = array_values(array_unique(array_merge($defaultGrades, $dbGrades)));
-        sort($subjects);
         sort($grades);
 
         return Inertia::render('Teachers/Create', [
@@ -119,6 +110,9 @@ class TeacherController extends Controller
             $path = 'storage/' . $path;
         }
 
+        // Helper to sync dynamic subjects
+        $this->syncDynamicSubjects($request->subject);
+
         Teacher::create([
             'title'            => $validated['title'],
             'full_name'        => $validated['full_name'],
@@ -146,23 +140,14 @@ class TeacherController extends Controller
 
     public function edit(Teacher $teacher)
     {
-        $allSubjects = Teacher::whereNotNull('subject')->pluck('subject')->flatten()->toArray();
-        $dbSubjectsClean = array_values(array_unique($allSubjects));
-        $dbGrades = Teacher::distinct()->whereNotNull('service_grade')->pluck('service_grade')->toArray();
+        // Fetch all subjects from the centralized Subject model
+        $subjects = \App\Models\Subject::orderBy('name')->pluck('name')->toArray();
 
-        $defaultSubjects = [
-            'Sinhala', 'English', 'Mathematics', 'Science', 'History', 'Religion', 
-            'Information Technology', 'Tamil', 'Geography', 'Civics', 'Health Science', 
-            'Art', 'Music', 'Dancing'
-        ];
-        
+        $dbGrades = Teacher::distinct()->whereNotNull('service_grade')->pluck('service_grade')->toArray();
         $defaultGrades = [
             'Class 1', 'Class 2-I', 'Class 2-II', 'Class 3-I', 'Class 3-II', 'Intern'
         ];
-
-        $subjects = array_values(array_unique(array_merge($defaultSubjects, $dbSubjectsClean)));
         $grades = array_values(array_unique(array_merge($defaultGrades, $dbGrades)));
-        sort($subjects);
         sort($grades);
 
         return Inertia::render('Teachers/Edit', [
@@ -209,6 +194,9 @@ class TeacherController extends Controller
             $newPath = $request->file('photo')->store('teachers', 'public');
             $path = 'storage/' . $newPath;
         }
+
+        // Helper to sync dynamic subjects
+        $this->syncDynamicSubjects($request->subject);
 
         $teacher->update([
             'title'            => $validated['title'],
@@ -300,5 +288,25 @@ class TeacherController extends Controller
 
         $filename = $reportType === 'signature' ? 'teacher-signature-sheet.pdf' : 'staff-directory.pdf';
         return $pdf->download($filename);
+    }
+    
+    private function syncDynamicSubjects(?array $subjects)
+    {
+        if (empty($subjects)) return;
+
+        foreach ($subjects as $name) {
+            \App\Models\Subject::firstOrCreate(
+                ['name' => $name],
+                [
+                    // Generate a simple code if one doesn't exist
+                    'code' => strtoupper(substr($name, 0, 4)), 
+                    // Assign a random color
+                    'color' => '#' . str_pad(dechex(mt_rand(0, 0xFFFFFF)), 6, '0', STR_PAD_LEFT),
+                    'category' => 'other',
+                    'category_label' => 'Other',
+                    'is_custom' => true,
+                ]
+            );
+        }
     }
 }
