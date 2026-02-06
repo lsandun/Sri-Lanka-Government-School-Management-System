@@ -27,6 +27,8 @@ const cropper = ref(null); // Ref for the cropper instance
 const fillBackground = ref(false);
 const isFitMode = ref(false);
 
+const activeTab = ref('branding');
+
 const form = useForm({
     _method: 'POST',
     school_name: getSetting('school_name') || '',
@@ -71,6 +73,36 @@ const form = useForm({
     logo: null,
     active_grades: (getSetting('active_grades') || [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]).map(Number), // Default all, force Int
 });
+
+const passwordForm = useForm({
+    current_password: '',
+    password: '',
+    password_confirmation: '',
+});
+
+const emailForm = useForm({
+    _method: 'PUT',
+    mail_host: getSetting('mail_host') || '',
+    mail_port: getSetting('mail_port') || '587',
+    mail_username: getSetting('mail_username') || '',
+    mail_password: getSetting('mail_password') || '',
+    mail_encryption: getSetting('mail_encryption') || 'tls',
+    mail_from_address: getSetting('mail_from_address') || '',
+    mail_from_name: getSetting('mail_from_name') || 'School System',
+});
+
+const updatePassword = () => {
+    passwordForm.put(route('settings.password.update'), {
+        preserveScroll: true,
+        onSuccess: () => passwordForm.reset(),
+    });
+};
+
+const updateEmail = () => {
+    emailForm.put(route('settings.email.update'), {
+        preserveScroll: true,
+    });
+};
 
 // Timing Logic
 const toggleSameTime = () => {
@@ -421,25 +453,26 @@ const submit = () => {
                     <div class="bg-white overflow-hidden shadow-sm sm:rounded-xl p-6 sticky top-24">
                         <h3 class="text-lg font-bold text-gray-900 border-b pb-4 mb-4">Settings Menu</h3>
                         <nav class="space-y-1">
-                            <a href="#" class="flex items-center px-4 py-3 bg-green-50 text-[#2c5f2d] font-bold rounded-lg transition-colors">
+                            <button @click="activeTab = 'branding'" :class="{'bg-[#eaf4eb] text-[#2c5f2d] ring-1 ring-[#2c5f2d]/20': activeTab === 'branding', 'text-gray-600 hover:bg-gray-50': activeTab !== 'branding'}" class="w-full flex items-center px-4 py-3 rounded-lg transition-colors text-left font-medium">
                                 <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
                                 Branding & Details
-                            </a>
-                            <a href="#" class="flex items-center px-4 py-3 text-gray-600 hover:bg-gray-50 rounded-lg transition-colors opacity-50 cursor-not-allowed" title="Coming Soon">
+                            </button>
+                            <button @click="activeTab = 'security'" :class="{'bg-[#eaf4eb] text-[#2c5f2d] ring-1 ring-[#2c5f2d]/20': activeTab === 'security', 'text-gray-600 hover:bg-gray-50': activeTab !== 'security'}" class="w-full flex items-center px-4 py-3 rounded-lg transition-colors text-left font-medium">
                                 <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
                                 Security & Access
-                            </a>
-                            <a href="#" class="flex items-center px-4 py-3 text-gray-600 hover:bg-gray-50 rounded-lg transition-colors opacity-50 cursor-not-allowed" title="Coming Soon">
+                            </button>
+                            <button @click="activeTab = 'email'" :class="{'bg-[#eaf4eb] text-[#2c5f2d] ring-1 ring-[#2c5f2d]/20': activeTab === 'email', 'text-gray-600 hover:bg-gray-50': activeTab !== 'email'}" class="w-full flex items-center px-4 py-3 rounded-lg transition-colors text-left font-medium">
                                 <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
                                 Email Configuration
-                            </a>
+                            </button>
                         </nav>
                     </div>
                 </div>
 
                 <!-- Right Form Area -->
                 <div class="lg:w-2/3">
-                    <form @submit.prevent="submit" class="bg-white shadow-sm sm:rounded-xl overflow-hidden border border-gray-100">
+                    <div v-if="activeTab === 'branding'">
+                        <form @submit.prevent="submit" class="bg-white shadow-sm sm:rounded-xl overflow-hidden border border-gray-100">
                         <div class="px-8 py-6 border-b border-gray-100 bg-gray-50/30 flex justify-between items-center">
                             <div>
                                 <h1 class="text-3xl font-extrabold text-gray-900 tracking-tight">System Configuration</h1>
@@ -856,7 +889,87 @@ const submit = () => {
                                 </div>
                             </div>
                         </div>
+                    </div>
+                    </div>
 
+                    <!-- Security Tab -->
+                    <div v-if="activeTab === 'security'" class="bg-white shadow-sm sm:rounded-xl overflow-hidden border border-gray-100">
+                        <div class="px-8 py-6 border-b border-gray-100 bg-gray-50/30">
+                            <h3 class="text-lg font-bold text-gray-900">Security & Access</h3>
+                            <p class="text-sm text-gray-500 mt-1">Manage password and account security.</p>
+                        </div>
+                        <div class="p-8">
+                            <form @submit.prevent="updatePassword" class="space-y-6 max-w-xl">
+                                <div>
+                                    <label class="block text-sm font-bold text-gray-700 mb-1">Current Password</label>
+                                    <input v-model="passwordForm.current_password" type="password" class="w-full rounded-lg border-gray-300 focus:border-[#2c5f2d] focus:ring-[#2c5f2d] shadow-sm" required>
+                                    <div v-if="passwordForm.errors.current_password" class="text-red-500 text-xs mt-1">{{ passwordForm.errors.current_password }}</div>
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-bold text-gray-700 mb-1">New Password</label>
+                                    <input v-model="passwordForm.password" type="password" class="w-full rounded-lg border-gray-300 focus:border-[#2c5f2d] focus:ring-[#2c5f2d] shadow-sm" required>
+                                    <div v-if="passwordForm.errors.password" class="text-red-500 text-xs mt-1">{{ passwordForm.errors.password }}</div>
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-bold text-gray-700 mb-1">Confirm New Password</label>
+                                    <input v-model="passwordForm.password_confirmation" type="password" class="w-full rounded-lg border-gray-300 focus:border-[#2c5f2d] focus:ring-[#2c5f2d] shadow-sm" required>
+                                </div>
+                                <button type="submit" :disabled="passwordForm.processing" class="px-6 py-2 bg-[#2c5f2d] text-white font-bold rounded-lg hover:bg-[#1e4420] transition-colors disabled:opacity-50">
+                                    Update Password
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Email Tab -->
+                    <div v-if="activeTab === 'email'" class="bg-white shadow-sm sm:rounded-xl overflow-hidden border border-gray-100">
+                        <div class="px-8 py-6 border-b border-gray-100 bg-gray-50/30">
+                            <h3 class="text-lg font-bold text-gray-900">Email Configuration</h3>
+                            <p class="text-sm text-gray-500 mt-1">Configure SMTP settings for outgoing emails.</p>
+                        </div>
+                        <div class="p-8">
+                            <form @submit.prevent="updateEmail" class="space-y-6 max-w-xl">
+                                <div class="grid grid-cols-2 gap-6">
+                                    <div>
+                                        <label class="block text-sm font-bold text-gray-700 mb-1">Mail Host</label>
+                                        <input v-model="emailForm.mail_host" type="text" class="w-full rounded-lg border-gray-300 focus:border-[#2c5f2d] focus:ring-[#2c5f2d] shadow-sm" placeholder="smtp.gmail.com">
+                                        <div v-if="emailForm.errors.mail_host" class="text-red-500 text-xs mt-1">{{ emailForm.errors.mail_host }}</div>
+                                    </div>
+                                    <div>
+                                        <label class="block text-sm font-bold text-gray-700 mb-1">Port</label>
+                                        <input v-model="emailForm.mail_port" type="text" class="w-full rounded-lg border-gray-300 focus:border-[#2c5f2d] focus:ring-[#2c5f2d] shadow-sm" placeholder="587">
+                                        <div v-if="emailForm.errors.mail_port" class="text-red-500 text-xs mt-1">{{ emailForm.errors.mail_port }}</div>
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-2 gap-6">
+                                    <div>
+                                        <label class="block text-sm font-bold text-gray-700 mb-1">Username</label>
+                                        <input v-model="emailForm.mail_username" type="text" class="w-full rounded-lg border-gray-300 focus:border-[#2c5f2d] focus:ring-[#2c5f2d] shadow-sm">
+                                    </div>
+                                    <div>
+                                        <label class="block text-sm font-bold text-gray-700 mb-1">Password</label>
+                                        <input v-model="emailForm.mail_password" type="password" class="w-full rounded-lg border-gray-300 focus:border-[#2c5f2d] focus:ring-[#2c5f2d] shadow-sm">
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-2 gap-6">
+                                    <div>
+                                        <label class="block text-sm font-bold text-gray-700 mb-1">From Address</label>
+                                        <input v-model="emailForm.mail_from_address" type="email" class="w-full rounded-lg border-gray-300 focus:border-[#2c5f2d] focus:ring-[#2c5f2d] shadow-sm" placeholder="admin@school.com">
+                                    </div>
+                                    <div>
+                                         <label class="block text-sm font-bold text-gray-700 mb-1">Encryption</label>
+                                         <select v-model="emailForm.mail_encryption" class="w-full rounded-lg border-gray-300 focus:border-[#2c5f2d] focus:ring-[#2c5f2d] shadow-sm">
+                                            <option value="tls">TLS</option>
+                                            <option value="ssl">SSL</option>
+                                            <option value="null">None</option>
+                                         </select>
+                                    </div>
+                                </div>
+                                <button type="submit" :disabled="emailForm.processing" class="px-6 py-2 bg-[#2c5f2d] text-white font-bold rounded-lg hover:bg-[#1e4420] transition-colors disabled:opacity-50">
+                                    Save Email Settings
+                                </button>
+                            </form>
+                        </div>
                     </div>
                 </div>
             </div>

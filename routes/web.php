@@ -147,8 +147,11 @@ Route::middleware(['auth'])->group(function () {
 
     // ============ SETTINGS (Admin Only) ============
     Route::middleware('admin')->group(function () {
-        Route::get('/settings', [SettingsController::class, 'edit'])->name('settings.edit');
+        // Settings
+        Route::get('/settings/edit', [SettingsController::class, 'edit'])->name('settings.edit');
         Route::post('/settings', [SettingsController::class, 'update'])->name('settings.update');
+        Route::put('/settings/password', [SettingsController::class, 'updatePassword'])->name('settings.password.update');
+        Route::put('/settings/email', [SettingsController::class, 'updateEmailSettings'])->name('settings.email.update');
         
         // Subject Management
         Route::get('/subjects', [App\Http\Controllers\SubjectController::class, 'index'])->name('subjects.index');

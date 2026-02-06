@@ -8,6 +8,7 @@ use App\Models\SchoolClass;
 use App\Models\Grade;
 use App\Models\TimetableEntry;
 use App\Models\AcademicYear;
+use App\Models\SystemSetting;
 use Inertia\Inertia;
 
 class DashboardController extends Controller
@@ -19,8 +20,15 @@ class DashboardController extends Controller
         $totalClasses = SchoolClass::count();
         $totalGrades = Grade::count();
 
-        // Students by grade
+        // Get active grades from settings (value is auto-cast to array by model)
+        $activeGrades = SystemSetting::where('key', 'active_grades')->value('value');
+        if (!$activeGrades || !is_array($activeGrades)) {
+            $activeGrades = range(1, 13); // Default to all grades
+        }
+
+        // Students by grade - only show active grades
         $studentsByGrade = Student::where('status', 'Active')
+            ->whereIn('grade', $activeGrades)
             ->selectRaw('grade, count(*) as count')
             ->groupBy('grade')
             ->orderByRaw('CAST(grade AS INTEGER) ASC')

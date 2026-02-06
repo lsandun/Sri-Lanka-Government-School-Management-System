@@ -6,6 +6,7 @@ use App\Models\SystemSetting;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Hash;
 use App\Services\TimeSlotGenerator;
 
 class SettingsController extends Controller
@@ -105,5 +106,39 @@ class SettingsController extends Controller
             \Illuminate\Support\Facades\Log::error("Settings Update Failed: " . $e->getMessage());
             return redirect()->back()->with('error', 'Failed to update settings: ' . $e->getMessage());
         }
+    }
+
+
+    public function updatePassword(Request $request)
+    {
+        $validated = $request->validate([
+            'current_password' => 'required|current_password',
+            'password' => 'required|string|min:8|confirmed',
+        ]);
+
+        $request->user()->update([
+            'password' => \Illuminate\Support\Facades\Hash::make($validated['password']),
+        ]);
+
+        return redirect()->back()->with('success', 'Password updated successfully.');
+    }
+
+    public function updateEmailSettings(Request $request)
+    {
+        $validated = $request->validate([
+            'mail_host' => 'required|string',
+            'mail_port' => 'required|numeric',
+            'mail_username' => 'nullable|string',
+            'mail_password' => 'nullable|string',
+            'mail_encryption' => 'nullable|in:tls,ssl,null',
+            'mail_from_address' => 'required|email',
+            'mail_from_name' => 'required|string',
+        ]);
+
+        foreach ($validated as $key => $value) {
+            SystemSetting::updateOrCreate(['key' => $key], ['value' => $value]);
+        }
+
+        return redirect()->back()->with('success', 'Email settings updated successfully.');
     }
 }
