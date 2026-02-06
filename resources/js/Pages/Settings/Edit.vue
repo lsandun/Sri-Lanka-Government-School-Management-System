@@ -34,6 +34,7 @@ const form = useForm({
     school_name: getSetting('school_name') || '',
     school_address: getSetting('school_address') || '',
     school_phone: getSetting('school_phone') || '',
+    sidebar_display_mode: getSetting('sidebar_display_mode') || 'logo', // 'logo' or 'name'
     school_timing_config: getSetting('school_timing_config') || {
         same_time_all_week: true,
         global: { start: '07:30', end: '13:30' },
@@ -71,6 +72,7 @@ const form = useForm({
         };
     })(),
     logo: null,
+    remove_logo: false, // Flag to remove logo
     active_grades: (getSetting('active_grades') || [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]).map(Number), // Default all, force Int
 });
 
@@ -102,6 +104,15 @@ const updateEmail = () => {
     emailForm.put(route('settings.email.update'), {
         preserveScroll: true,
     });
+};
+
+// Remove Logo Function
+const removeLogo = () => {
+    if (confirm('Are you sure you want to remove the logo?')) {
+        form.remove_logo = true;
+        form.logo = null;
+        logoPreview.value = null;
+    }
 };
 
 // Timing Logic
@@ -501,15 +512,48 @@ const submit = () => {
                                         </div>
                                     </div>
                                     
-                                    <!-- Change Button -->
-                                    <label class="mt-3 inline-flex items-center px-4 py-2 bg-white border border-gray-300 rounded-lg font-semibold text-xs text-gray-700 uppercase tracking-widest shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-[#2c5f2d] focus:ring-offset-2 disabled:opacity-25 transition ease-in-out duration-150 cursor-pointer w-full justify-center">
-                                        <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
-                                        Change Logo
-                                        <input type="file" @change="onFileChange" accept="image/*" class="hidden" />
-                                    </label>
+                                    <!-- Action Buttons -->
+                                    <div class="mt-3 flex gap-2">
+                                        <label class="flex-1 inline-flex items-center justify-center px-3 py-2 bg-white border border-gray-300 rounded-lg font-semibold text-xs text-gray-700 uppercase tracking-widest shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-[#2c5f2d] focus:ring-offset-2 disabled:opacity-25 transition ease-in-out duration-150 cursor-pointer">
+                                            <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                                            Change
+                                            <input type="file" @change="onFileChange" accept="image/*" class="hidden" />
+                                        </label>
+                                        <button v-if="logoPreview" type="button" @click="removeLogo" class="inline-flex items-center justify-center px-3 py-2 bg-red-50 border border-red-200 rounded-lg font-semibold text-xs text-red-600 uppercase tracking-widest shadow-sm hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 transition ease-in-out duration-150">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                        </button>
+                                    </div>
                                 </div>
 
                                 <div class="flex-1 space-y-6 w-full">
+                                     <!-- Sidebar Display Mode -->
+                                    <div>
+                                        <label class="block text-sm font-bold text-gray-700 mb-2">Sidebar Display</label>
+                                        <p class="text-xs text-gray-500 mb-3">Choose what to show in the sidebar header</p>
+                                        <div class="flex gap-3">
+                                            <label class="flex-1 relative flex items-center justify-center p-3 border rounded-xl cursor-pointer transition-all"
+                                                :class="form.sidebar_display_mode === 'logo' ? 'border-[#2c5f2d] bg-[#eaf4eb] ring-1 ring-[#2c5f2d]/20' : 'border-gray-200 bg-white hover:border-gray-300'">
+                                                <input type="radio" v-model="form.sidebar_display_mode" value="logo" class="sr-only">
+                                                <div class="text-center">
+                                                    <svg class="w-6 h-6 mx-auto mb-1" :class="form.sidebar_display_mode === 'logo' ? 'text-[#2c5f2d]' : 'text-gray-400'" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                                                    <span class="text-xs font-bold" :class="form.sidebar_display_mode === 'logo' ? 'text-[#2c5f2d]' : 'text-gray-600'">Logo</span>
+                                                </div>
+                                                <svg v-if="form.sidebar_display_mode === 'logo'" class="absolute top-2 right-2 w-4 h-4 text-[#2c5f2d]" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"></path></svg>
+                                            </label>
+                                            <label class="flex-1 relative flex items-center justify-center p-3 border rounded-xl cursor-pointer transition-all"
+                                                :class="form.sidebar_display_mode === 'name' ? 'border-[#2c5f2d] bg-[#eaf4eb] ring-1 ring-[#2c5f2d]/20' : 'border-gray-200 bg-white hover:border-gray-300'">
+                                                <input type="radio" v-model="form.sidebar_display_mode" value="name" class="sr-only">
+                                                <div class="text-center">
+                                                    <svg class="w-6 h-6 mx-auto mb-1" :class="form.sidebar_display_mode === 'name' ? 'text-[#2c5f2d]' : 'text-gray-400'" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7"></path></svg>
+                                                    <span class="text-xs font-bold" :class="form.sidebar_display_mode === 'name' ? 'text-[#2c5f2d]' : 'text-gray-600'">Name</span>
+                                                </div>
+                                                <svg v-if="form.sidebar_display_mode === 'name'" class="absolute top-2 right-2 w-4 h-4 text-[#2c5f2d]" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"></path></svg>
+                                            </label>
+                                        </div>
+                                    </div>
+
+                                    <hr class="border-gray-100" />
+
                                      <!-- School Name -->
                                     <div>
                                         <label class="block text-sm font-bold text-gray-700 mb-1">School Name</label>

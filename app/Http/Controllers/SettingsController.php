@@ -79,8 +79,18 @@ class SettingsController extends Controller
                 SystemSetting::updateOrCreate(['key' => 'period_structure_config'], ['value' => $pConfig]);
             }
 
-            // 5. Logo Upload
-            if ($request->hasFile('logo')) {
+            // 5. Logo Upload or Removal
+            if ($request->boolean('remove_logo')) {
+                // User wants to remove the logo
+                $oldLogo = SystemSetting::where('key', 'school_logo')->value('value');
+                if ($oldLogo) {
+                     $relativePath = str_replace('storage/', '', $oldLogo);
+                     if (Storage::disk('public')->exists($relativePath)) {
+                        Storage::disk('public')->delete($relativePath);
+                     }
+                }
+                SystemSetting::where('key', 'school_logo')->delete();
+            } elseif ($request->hasFile('logo')) {
                 $oldLogo = SystemSetting::where('key', 'school_logo')->value('value');
                 if ($oldLogo) {
                      $relativePath = str_replace('storage/', '', $oldLogo);
@@ -90,6 +100,11 @@ class SettingsController extends Controller
                 }
                 $path = $request->file('logo')->store('settings', 'public');
                 SystemSetting::updateOrCreate(['key' => 'school_logo'], ['value' => 'storage/' . $path]);
+            }
+
+            // 6. Sidebar Display Mode
+            if ($request->has('sidebar_display_mode')) {
+                SystemSetting::updateOrCreate(['key' => 'sidebar_display_mode'], ['value' => $request->sidebar_display_mode]);
             }
 
             // 6. Regenerate Timetable
