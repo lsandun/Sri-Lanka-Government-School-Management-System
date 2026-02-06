@@ -116,6 +116,7 @@ Route::middleware(['auth'])->group(function () {
     Route::middleware('admin')->group(function () {
         Route::post('/result-analysis/upload', [ResultAnalysisController::class, 'upload'])->name('result-analysis.upload');
         Route::post('/result-analysis/analyze', [ResultAnalysisController::class, 'analyze'])->name('result-analysis.analyze');
+        Route::get('/result-analysis/subject-codes', [ResultAnalysisController::class, 'subjectCodes'])->name('result-analysis.subject-codes');
     });
 
     // ============ ACADEMIC YEAR (Admin Only) ============
