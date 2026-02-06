@@ -3,6 +3,11 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head } from '@inertiajs/vue3';
 import { ref, computed } from 'vue';
 
+const props = defineProps({
+    olSubjectCodes: { type: Object, default: () => ({}) },
+    alSubjectCodes: { type: Object, default: () => ({}) },
+});
+
 // ─── State ─────────────────────────────────────────────────────
 const step = ref('upload'); // upload | map | results
 const examType = ref('ol');
@@ -13,6 +18,7 @@ const error = ref('');
 const headers = ref([]);
 const preview = ref([]);
 const totalRows = ref(0);
+const detectedFormat = ref('plain');
 
 // Column mapping
 const indexColumn = ref('');
@@ -33,12 +39,20 @@ const gradeColors = {
     'AB': 'bg-gray-100 text-gray-500',
 };
 
-const nonSubjectColumns = computed(() => {
-    return [indexColumn.value, nameColumn.value].filter(Boolean);
-});
-
 const availableSubjectHeaders = computed(() => {
     return headers.value.filter(h => h !== indexColumn.value && h !== nameColumn.value);
+});
+
+// Get the actual subject names used in results (may be resolved from codes)
+const resolvedSubjectNames = computed(() => {
+    if (!analysisResults.value) return [];
+    const names = new Set();
+    for (const student of analysisResults.value.students) {
+        for (const name of Object.keys(student.subjects)) {
+            names.add(name);
+        }
+    }
+    return Array.from(names);
 });
 
 // ─── Step 1: Upload ────────────────────────────────────────────
@@ -66,6 +80,7 @@ const selectFile = async (e) => {
             headers.value = data.headers;
             preview.value = data.preview;
             totalRows.value = data.total_rows;
+            detectedFormat.value = data.detected_format || 'plain';
 
             // Auto-detect index column
             indexColumn.value = '';
@@ -147,6 +162,7 @@ const resetAll = () => {
     headers.value = [];
     preview.value = [];
     totalRows.value = 0;
+    detectedFormat.value = 'plain';
     indexColumn.value = '';
     nameColumn.value = '';
     subjectColumns.value = [];
@@ -157,7 +173,7 @@ const resetAll = () => {
 // ─── Computed for results display ──────────────────────────────
 const isOL = computed(() => analysisResults.value?.type === 'ol');
 const isAL = computed(() => analysisResults.value?.type === 'al');
-const activeTab = ref('students'); // students | subjects
+const activeTab = ref('overview'); // overview | students | subjects | zonal
 </script>
 
 <template>
@@ -165,7 +181,7 @@ const activeTab = ref('students'); // students | subjects
     <AuthenticatedLayout>
         <template #header>Result Sheet Analysis</template>
 
-        <div class="max-w-6xl mx-auto py-6 space-y-6">
+        <div class="max-w-7xl mx-auto py-6 space-y-6">
 
             <!-- Step Indicator -->
             <div class="flex items-center justify-center gap-2">
@@ -187,25 +203,25 @@ const activeTab = ref('students'); // students | subjects
             <div v-if="step === 'upload'" class="bg-white rounded-xl shadow-sm border p-6 space-y-6">
                 <div>
                     <h3 class="text-lg font-bold text-gray-800">Upload Result Sheet</h3>
-                    <p class="text-sm text-gray-500">Upload the result sheet from the Education Department (CSV format). You can save Excel files as CSV before uploading.</p>
+                    <p class="text-sm text-gray-500">Upload the result sheet from the Education Department (CSV format). Supports both plain grade format and official format with subject codes.</p>
                 </div>
 
                 <!-- Exam Type -->
                 <div>
                     <label class="block text-sm font-bold text-gray-700 mb-3">Exam Type</label>
                     <div class="flex gap-4">
-                        <label class="flex items-center cursor-pointer p-3 rounded-xl border-2 transition-all" :class="examType === 'ol' ? 'border-purple-500 bg-purple-50' : 'border-gray-200 hover:border-gray-300'">
-                            <input type="radio" v-model="examType" value="ol" class="w-4 h-4 text-purple-600">
+                        <label class="flex items-center cursor-pointer p-3 rounded-xl border-2 transition-all" :class="examType === 'ol' ? 'border-[#2c5f2d] bg-green-50' : 'border-gray-200 hover:border-gray-300'">
+                            <input type="radio" v-model="examType" value="ol" class="w-4 h-4 text-[#2c5f2d]">
                             <div class="ml-3">
                                 <span class="text-sm font-bold text-gray-800">O/L Results</span>
-                                <p class="text-xs text-gray-500">Ordinary Level — S6 & C3 analysis</p>
+                                <p class="text-xs text-gray-500">Ordinary Level — S6, C3, A count analysis</p>
                             </div>
                         </label>
                         <label class="flex items-center cursor-pointer p-3 rounded-xl border-2 transition-all" :class="examType === 'al' ? 'border-amber-500 bg-amber-50' : 'border-gray-200 hover:border-gray-300'">
                             <input type="radio" v-model="examType" value="al" class="w-4 h-4 text-amber-600">
                             <div class="ml-3">
                                 <span class="text-sm font-bold text-gray-800">A/L Results</span>
-                                <p class="text-xs text-gray-500">Advanced Level — Z-Score & Rank</p>
+                                <p class="text-xs text-gray-500">Advanced Level — Z-Score, Rank & Eligibility</p>
                             </div>
                         </label>
                     </div>
@@ -219,12 +235,21 @@ const activeTab = ref('students'); // students | subjects
                     <p class="text-xs text-gray-400 mt-2">First row must be column headers. Grades: A, B, C, S, W. Use AB for absent.</p>
                 </div>
 
-                <!-- Sample Format -->
-                <div class="bg-gray-50 rounded-lg border p-4">
-                    <p class="text-xs font-bold text-gray-600 mb-2">Expected CSV format:</p>
-                    <div class="font-mono text-xs text-gray-600 whitespace-pre">Index Number,Name,Mathematics,Sinhala,English,Science
+                <!-- Sample Formats -->
+                <div class="space-y-3">
+                    <div class="bg-gray-50 rounded-lg border p-4">
+                        <p class="text-xs font-bold text-gray-600 mb-2">Format 1 — Plain grades (subject names as headers):</p>
+                        <div class="font-mono text-xs text-gray-600 whitespace-pre">Index Number,Name,Mathematics,Sinhala,English,Science
 STU-001,Kamal Perera,A,B,C,S
 STU-002,Sanduni Silva,B,A,W,A</div>
+                    </div>
+                    <div class="bg-green-50 rounded-lg border border-green-200 p-4">
+                        <p class="text-xs font-bold text-green-700 mb-2">Format 2 — With subject codes (official result sheet format):</p>
+                        <div class="font-mono text-xs text-green-700 whitespace-pre">Index Number,Name,Subject1,Subject2,Subject3,Subject4
+23962860,Kamal Perera,11S A,21S A,31 B,32S C
+23962870,Sanduni Silva,11S B,21S A,31 C,32S A</div>
+                        <p class="text-xs text-green-600 mt-2">Subject codes are automatically detected and resolved. E.g., 32 = Mathematics, 11 = Buddhism, 34 = Science</p>
+                    </div>
                 </div>
 
                 <div v-if="loading" class="flex items-center gap-2 text-sm text-gray-500">
@@ -235,6 +260,17 @@ STU-002,Sanduni Silva,B,A,W,A</div>
 
             <!-- ═══════ STEP 2: COLUMN MAPPING ════════════════════════════ -->
             <div v-if="step === 'map'" class="space-y-6">
+                <!-- Format Detection Banner -->
+                <div v-if="detectedFormat === 'subject_code'" class="p-4 bg-green-50 border border-green-200 rounded-xl">
+                    <div class="flex items-center gap-2">
+                        <svg class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        <div>
+                            <p class="text-sm font-bold text-green-700">Subject codes detected in your data</p>
+                            <p class="text-xs text-green-600">The system detected official Department of Examinations subject codes (e.g., 32 = Mathematics). Subject names will be automatically resolved during analysis.</p>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="bg-white rounded-xl shadow-sm border p-6">
                     <div class="flex items-center justify-between mb-4">
                         <h3 class="text-lg font-bold text-gray-800">Map Columns</h3>
@@ -308,7 +344,16 @@ STU-002,Sanduni Silva,B,A,W,A</div>
                                             'font-medium text-blue-700': h === nameColumn,
                                             'text-gray-400 italic': !isSubject(h) && h !== indexColumn && h !== nameColumn,
                                         }">
-                                        <span v-if="isSubject(h) && row[h]" class="px-1.5 py-0.5 rounded text-xs font-bold" :class="{ 'bg-green-100 text-green-700': row[h]==='A', 'bg-blue-100 text-blue-700': row[h]==='B', 'bg-yellow-100 text-yellow-700': row[h]==='C', 'bg-orange-100 text-orange-700': row[h]==='S', 'bg-red-100 text-red-700': row[h]==='W'||row[h]==='F', 'bg-gray-100 text-gray-500': row[h]==='AB' }">{{ row[h] }}</span>
+                                        <span v-if="isSubject(h) && row[h]" class="px-1.5 py-0.5 rounded text-xs font-bold"
+                                            :class="{
+                                                'bg-green-100 text-green-700': row[h]==='A' || row[h]?.endsWith?.('A'),
+                                                'bg-blue-100 text-blue-700': row[h]==='B' || row[h]?.endsWith?.('B'),
+                                                'bg-yellow-100 text-yellow-700': row[h]==='C' || row[h]?.endsWith?.('C'),
+                                                'bg-orange-100 text-orange-700': row[h]==='S' || (row[h]?.endsWith?.('S') && row[h]?.length > 1 && !row[h]?.match?.(/^\d/)),
+                                                'bg-red-100 text-red-700': row[h]==='W'||row[h]==='F',
+                                                'bg-gray-100 text-gray-500': row[h]==='AB',
+                                                'bg-purple-50 text-purple-700': row[h]?.match?.(/^\d{2}/)
+                                            }">{{ row[h] }}</span>
                                         <span v-else>{{ row[h] || '-' }}</span>
                                     </td>
                                 </tr>
@@ -333,11 +378,22 @@ STU-002,Sanduni Silva,B,A,W,A</div>
                 <div class="flex items-center justify-between">
                     <div>
                         <h3 class="text-lg font-bold text-gray-800">
-                            {{ isOL ? 'O/L' : 'A/L' }} Result Analysis
+                            {{ isOL ? 'G.C.E. O/L' : 'G.C.E. A/L' }} Result Analysis
                         </h3>
                         <p class="text-sm text-gray-500">{{ analysisResults.summary.total_students }} students analyzed across {{ analysisResults.subject_analysis.length }} subjects</p>
                     </div>
                     <button @click="resetAll" class="px-4 py-2 bg-gray-100 text-gray-700 rounded-xl text-sm font-bold hover:bg-gray-200">New Analysis</button>
+                </div>
+
+                <!-- Subject Code Detection Info -->
+                <div v-if="analysisResults.subject_code_usage && Object.keys(analysisResults.subject_code_usage).length > 0" class="p-3 bg-green-50 border border-green-200 rounded-xl">
+                    <p class="text-xs font-bold text-green-700 mb-1">Detected Subject Codes:</p>
+                    <div class="flex flex-wrap gap-1.5">
+                        <span v-for="(name, code) in analysisResults.subject_code_usage" :key="code"
+                            class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-green-100 text-green-700">
+                            {{ code }} = {{ name }}
+                        </span>
+                    </div>
                 </div>
 
                 <!-- Summary Cards -->
@@ -350,12 +406,17 @@ STU-002,Sanduni Silva,B,A,W,A</div>
                         <div class="bg-green-50 rounded-xl shadow-sm border border-green-200 p-4 text-center">
                             <p class="text-2xl font-bold text-green-700">{{ analysisResults.summary.s6_qualifiers }}</p>
                             <p class="text-xs text-green-600 font-bold mt-1">S6 Qualifiers</p>
-                            <p class="text-[10px] text-green-500">({{ analysisResults.summary.s6_percentage }}% — 6+ subjects S or above)</p>
+                            <p class="text-[10px] text-green-500">({{ analysisResults.summary.s6_percentage }}%)</p>
                         </div>
                         <div class="bg-blue-50 rounded-xl shadow-sm border border-blue-200 p-4 text-center">
                             <p class="text-2xl font-bold text-blue-700">{{ analysisResults.summary.c3_qualifiers }}</p>
                             <p class="text-xs text-blue-600 font-bold mt-1">C3 Qualifiers</p>
-                            <p class="text-[10px] text-blue-500">({{ analysisResults.summary.c3_percentage }}% — 3+ subjects C or above)</p>
+                            <p class="text-[10px] text-blue-500">({{ analysisResults.summary.c3_percentage }}%)</p>
+                        </div>
+                        <div class="bg-purple-50 rounded-xl shadow-sm border border-purple-200 p-4 text-center">
+                            <p class="text-2xl font-bold text-purple-700">{{ analysisResults.summary.all_pass_count }}</p>
+                            <p class="text-xs text-purple-600 font-bold mt-1">All Subjects Pass</p>
+                            <p class="text-[10px] text-purple-500">({{ analysisResults.summary.all_pass_pct }}%)</p>
                         </div>
                     </template>
                     <template v-if="isAL">
@@ -363,20 +424,158 @@ STU-002,Sanduni Silva,B,A,W,A</div>
                             <p class="text-2xl font-bold text-amber-700">{{ analysisResults.summary.top_z_score }}</p>
                             <p class="text-xs text-amber-600 font-bold mt-1">Top Z-Score</p>
                         </div>
+                        <div class="bg-green-50 rounded-xl shadow-sm border border-green-200 p-4 text-center">
+                            <p class="text-2xl font-bold text-green-700">{{ analysisResults.summary.eligible_count }}</p>
+                            <p class="text-xs text-green-600 font-bold mt-1">University Eligible</p>
+                            <p class="text-[10px] text-green-500">({{ analysisResults.summary.eligible_pct }}%)</p>
+                        </div>
+                        <div class="bg-white rounded-xl shadow-sm border p-4 text-center">
+                            <p class="text-2xl font-bold text-purple-600">{{ analysisResults.subject_analysis.length }}</p>
+                            <p class="text-xs text-gray-500 font-bold mt-1">Subjects</p>
+                        </div>
                     </template>
-                    <div class="bg-white rounded-xl shadow-sm border p-4 text-center">
-                        <p class="text-2xl font-bold text-purple-600">{{ analysisResults.subject_analysis.length }}</p>
-                        <p class="text-xs text-gray-500 font-bold mt-1">Subjects</p>
+                </div>
+
+                <!-- Tabs -->
+                <div class="flex gap-1 bg-gray-100 rounded-xl p-1 w-fit">
+                    <button @click="activeTab = 'overview'" class="px-4 py-2 rounded-lg text-sm font-bold transition-colors" :class="activeTab === 'overview' ? 'bg-white text-[#2c5f2d] shadow-sm' : 'text-gray-500 hover:text-gray-700'">Overview</button>
+                    <button @click="activeTab = 'students'" class="px-4 py-2 rounded-lg text-sm font-bold transition-colors" :class="activeTab === 'students' ? 'bg-white text-[#2c5f2d] shadow-sm' : 'text-gray-500 hover:text-gray-700'">Student Results</button>
+                    <button @click="activeTab = 'subjects'" class="px-4 py-2 rounded-lg text-sm font-bold transition-colors" :class="activeTab === 'subjects' ? 'bg-white text-[#2c5f2d] shadow-sm' : 'text-gray-500 hover:text-gray-700'">Subject Analysis</button>
+                    <button @click="activeTab = 'zonal'" class="px-4 py-2 rounded-lg text-sm font-bold transition-colors" :class="activeTab === 'zonal' ? 'bg-white text-[#2c5f2d] shadow-sm' : 'text-gray-500 hover:text-gray-700'">Zonal Report</button>
+                </div>
+
+                <!-- ═══ TAB: OVERVIEW ═══ -->
+                <div v-if="activeTab === 'overview'" class="space-y-6">
+                    <!-- A-Grade Distribution -->
+                    <div class="bg-white rounded-xl shadow-sm border p-6">
+                        <h4 class="text-sm font-bold text-gray-800 mb-4">A-Grade Distribution</h4>
+                        <div class="grid grid-cols-5 md:grid-cols-10 gap-2">
+                            <template v-if="isOL">
+                                <div v-for="i in 10" :key="i" class="text-center p-2 rounded-lg"
+                                    :class="analysisResults.summary.exact_a_distribution?.[(10-i)+'A'] > 0 ? 'bg-green-50 border border-green-200' : 'bg-gray-50 border border-gray-100'">
+                                    <p class="text-lg font-bold" :class="analysisResults.summary.exact_a_distribution?.[(10-i)+'A'] > 0 ? 'text-green-700' : 'text-gray-300'">
+                                        {{ analysisResults.summary.exact_a_distribution?.[(10-i)+'A'] || 0 }}
+                                    </p>
+                                    <p class="text-[10px] font-bold text-gray-500">{{ 10-i }}A</p>
+                                </div>
+                            </template>
+                            <template v-if="isAL">
+                                <div v-for="i in 4" :key="i" class="text-center p-3 rounded-lg"
+                                    :class="analysisResults.summary.a_distribution?.[(4-i)+'A'] > 0 ? 'bg-green-50 border border-green-200' : 'bg-gray-50 border border-gray-100'">
+                                    <p class="text-xl font-bold" :class="analysisResults.summary.a_distribution?.[(4-i)+'A'] > 0 ? 'text-green-700' : 'text-gray-300'">
+                                        {{ analysisResults.summary.a_distribution?.[(4-i)+'A'] || 0 }}
+                                    </p>
+                                    <p class="text-xs font-bold text-gray-500">{{ 4-i }}A</p>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+
+                    <!-- O/L: Qualification Summary -->
+                    <div v-if="isOL" class="bg-white rounded-xl shadow-sm border p-6">
+                        <h4 class="text-sm font-bold text-gray-800 mb-4">Qualification Summary</h4>
+                        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                            <div class="p-4 rounded-xl bg-green-50 border border-green-200 text-center">
+                                <p class="text-2xl font-bold text-green-700">{{ analysisResults.summary.s6_qualifiers }}</p>
+                                <p class="text-xs text-green-600 font-bold">S6+ (6 Passes)</p>
+                                <div class="mt-2 h-2 bg-green-200 rounded-full overflow-hidden">
+                                    <div class="h-full bg-green-500 rounded-full" :style="{width: analysisResults.summary.s6_percentage + '%'}"></div>
+                                </div>
+                                <p class="text-[10px] text-green-500 mt-1">{{ analysisResults.summary.s6_percentage }}%</p>
+                            </div>
+                            <div class="p-4 rounded-xl bg-blue-50 border border-blue-200 text-center">
+                                <p class="text-2xl font-bold text-blue-700">{{ analysisResults.summary.c3_qualifiers }}</p>
+                                <p class="text-xs text-blue-600 font-bold">C3+ (3 Credits)</p>
+                                <div class="mt-2 h-2 bg-blue-200 rounded-full overflow-hidden">
+                                    <div class="h-full bg-blue-500 rounded-full" :style="{width: analysisResults.summary.c3_percentage + '%'}"></div>
+                                </div>
+                                <p class="text-[10px] text-blue-500 mt-1">{{ analysisResults.summary.c3_percentage }}%</p>
+                            </div>
+                            <div class="p-4 rounded-xl bg-purple-50 border border-purple-200 text-center">
+                                <p class="text-2xl font-bold text-purple-700">{{ analysisResults.summary.all_pass_count }}</p>
+                                <p class="text-xs text-purple-600 font-bold">All Pass</p>
+                                <div class="mt-2 h-2 bg-purple-200 rounded-full overflow-hidden">
+                                    <div class="h-full bg-purple-500 rounded-full" :style="{width: analysisResults.summary.all_pass_pct + '%'}"></div>
+                                </div>
+                                <p class="text-[10px] text-purple-500 mt-1">{{ analysisResults.summary.all_pass_pct }}%</p>
+                            </div>
+                            <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-center">
+                                <p class="text-2xl font-bold text-amber-700">{{ analysisResults.summary.all_abc_count }}</p>
+                                <p class="text-xs text-amber-600 font-bold">All A/B/C</p>
+                                <div class="mt-2 h-2 bg-amber-200 rounded-full overflow-hidden">
+                                    <div class="h-full bg-amber-500 rounded-full" :style="{width: analysisResults.summary.all_abc_pct + '%'}"></div>
+                                </div>
+                                <p class="text-[10px] text-amber-500 mt-1">{{ analysisResults.summary.all_abc_pct }}%</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Subject Performance Overview Table -->
+                    <div class="bg-white rounded-xl shadow-sm border overflow-hidden">
+                        <div class="p-4 border-b bg-gray-50">
+                            <h4 class="text-sm font-bold text-gray-700">Subject-wise Performance Summary</h4>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="min-w-full text-xs">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th class="px-3 py-2.5 text-left font-bold text-gray-500">Subject</th>
+                                        <th class="px-2 py-2.5 text-center font-bold text-gray-500">Total</th>
+                                        <th class="px-2 py-2.5 text-center font-bold text-green-600">A</th>
+                                        <th class="px-2 py-2.5 text-center font-bold text-blue-600">B</th>
+                                        <th class="px-2 py-2.5 text-center font-bold text-yellow-600">C</th>
+                                        <th class="px-2 py-2.5 text-center font-bold text-orange-600">S</th>
+                                        <th class="px-2 py-2.5 text-center font-bold text-red-600">W</th>
+                                        <th class="px-2 py-2.5 text-center font-bold text-gray-500">Pass %</th>
+                                        <th class="px-2 py-2.5 text-center font-bold text-gray-500">Fail %</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-100">
+                                    <tr v-for="sa in analysisResults.subject_analysis" :key="sa.subject" class="hover:bg-gray-50">
+                                        <td class="px-3 py-2 font-bold text-gray-800">
+                                            {{ sa.subject }}
+                                            <span v-if="sa.code" class="text-[10px] text-gray-400 ml-1">({{ sa.code }})</span>
+                                        </td>
+                                        <td class="px-2 py-2 text-center text-gray-600">{{ sa.total }}</td>
+                                        <td class="px-2 py-2 text-center">
+                                            <span class="font-bold text-green-700">{{ sa.a_count }}</span>
+                                            <span class="text-[10px] text-green-500 ml-0.5">({{ sa.a_pct }}%)</span>
+                                        </td>
+                                        <td class="px-2 py-2 text-center">
+                                            <span class="font-bold text-blue-700">{{ sa.b_count }}</span>
+                                            <span class="text-[10px] text-blue-500 ml-0.5">({{ sa.b_pct }}%)</span>
+                                        </td>
+                                        <td class="px-2 py-2 text-center">
+                                            <span class="font-bold text-yellow-700">{{ sa.c_count }}</span>
+                                            <span class="text-[10px] text-yellow-500 ml-0.5">({{ sa.c_pct }}%)</span>
+                                        </td>
+                                        <td class="px-2 py-2 text-center">
+                                            <span class="font-bold text-orange-700">{{ sa.s_count }}</span>
+                                            <span class="text-[10px] text-orange-500 ml-0.5">({{ sa.s_pct }}%)</span>
+                                        </td>
+                                        <td class="px-2 py-2 text-center">
+                                            <span class="font-bold text-red-700">{{ sa.w_count }}</span>
+                                            <span class="text-[10px] text-red-500 ml-0.5">({{ sa.w_pct }}%)</span>
+                                        </td>
+                                        <td class="px-2 py-2 text-center">
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold"
+                                                :class="sa.pass_rate >= 80 ? 'bg-green-100 text-green-700' : sa.pass_rate >= 50 ? 'bg-yellow-100 text-yellow-700' : 'bg-red-100 text-red-700'">
+                                                {{ sa.pass_rate }}%
+                                            </span>
+                                        </td>
+                                        <td class="px-2 py-2 text-center">
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-50 text-red-600">
+                                                {{ sa.fail_rate }}%
+                                            </span>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
 
-                <!-- Tabs: Students | Subject Analysis -->
-                <div class="flex gap-1 bg-gray-100 rounded-xl p-1 w-fit">
-                    <button @click="activeTab = 'students'" class="px-4 py-2 rounded-lg text-sm font-bold transition-colors" :class="activeTab === 'students' ? 'bg-white text-[#2c5f2d] shadow-sm' : 'text-gray-500 hover:text-gray-700'">Student Results</button>
-                    <button @click="activeTab = 'subjects'" class="px-4 py-2 rounded-lg text-sm font-bold transition-colors" :class="activeTab === 'subjects' ? 'bg-white text-[#2c5f2d] shadow-sm' : 'text-gray-500 hover:text-gray-700'">Subject Analysis</button>
-                </div>
-
-                <!-- ── Student Results Table ─── -->
+                <!-- ═══ TAB: STUDENT RESULTS ═══ -->
                 <div v-if="activeTab === 'students'" class="bg-white rounded-xl shadow-sm border overflow-x-auto">
                     <table class="min-w-full text-sm divide-y divide-gray-100">
                         <thead class="bg-gray-50">
@@ -384,12 +583,14 @@ STU-002,Sanduni Silva,B,A,W,A</div>
                                 <th class="px-3 py-3 text-left text-xs font-bold text-gray-500 uppercase">Rank</th>
                                 <th class="px-3 py-3 text-left text-xs font-bold text-gray-500 uppercase">Index No</th>
                                 <th class="px-3 py-3 text-left text-xs font-bold text-gray-500 uppercase min-w-[120px]">Name</th>
-                                <th v-for="subj in subjectColumns" :key="subj" class="px-2 py-3 text-center text-xs font-bold text-gray-500 uppercase">{{ subj.length > 8 ? subj.substring(0,7) + '..' : subj }}</th>
-                                <!-- O/L specific -->
+                                <th v-for="subj in resolvedSubjectNames" :key="subj" class="px-2 py-3 text-center text-xs font-bold text-gray-500 uppercase whitespace-nowrap">
+                                    {{ subj.length > 12 ? subj.substring(0,11) + '..' : subj }}
+                                </th>
+                                <th v-if="isOL" class="px-2 py-3 text-center text-xs font-bold text-green-600 uppercase">A's</th>
                                 <th v-if="isOL" class="px-3 py-3 text-center text-xs font-bold text-green-600 uppercase">S6</th>
                                 <th v-if="isOL" class="px-3 py-3 text-center text-xs font-bold text-blue-600 uppercase">C3</th>
-                                <!-- A/L specific -->
                                 <th v-if="isAL" class="px-3 py-3 text-center text-xs font-bold text-amber-600 uppercase">Avg Z</th>
+                                <th v-if="isAL" class="px-2 py-3 text-center text-xs font-bold text-green-600 uppercase">Eligible</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-gray-100">
@@ -398,52 +599,85 @@ STU-002,Sanduni Silva,B,A,W,A</div>
                                 <td class="px-3 py-2.5 text-xs font-mono text-gray-700">{{ student.index_number }}</td>
                                 <td class="px-3 py-2.5 text-xs font-bold text-gray-900">{{ student.name || '-' }}</td>
                                 <!-- Subject grade badges -->
-                                <td v-for="subj in subjectColumns" :key="subj" class="px-2 py-2.5 text-center">
+                                <td v-for="subj in resolvedSubjectNames" :key="subj" class="px-2 py-2.5 text-center">
                                     <span v-if="student.subjects[subj]" class="inline-flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold" :class="gradeColors[student.subjects[subj]] || 'bg-gray-100 text-gray-500'">{{ student.subjects[subj] }}</span>
                                     <span v-else class="text-gray-300">-</span>
                                 </td>
-                                <!-- O/L: S6, C3 badges -->
+                                <!-- O/L columns -->
+                                <td v-if="isOL" class="px-2 py-2.5 text-center">
+                                    <span class="inline-flex items-center justify-center w-8 h-7 rounded text-xs font-bold" :class="student.a_count > 0 ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-400'">{{ student.a_count }}</span>
+                                </td>
                                 <td v-if="isOL" class="px-3 py-2.5 text-center">
                                     <span class="inline-flex items-center justify-center w-8 h-7 rounded text-xs font-bold" :class="student.qualifies_s6 ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'">{{ student.s6 }}</span>
                                 </td>
                                 <td v-if="isOL" class="px-3 py-2.5 text-center">
                                     <span class="inline-flex items-center justify-center w-8 h-7 rounded text-xs font-bold" :class="student.qualifies_c3 ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-500'">{{ student.c3 }}</span>
                                 </td>
-                                <!-- A/L: Z-score badges per subject + avg -->
+                                <!-- A/L columns -->
                                 <td v-if="isAL" class="px-3 py-2.5 text-center">
                                     <span class="text-xs font-bold" :class="student.avg_z_score >= 0 ? 'text-green-600' : 'text-red-600'">{{ student.avg_z_score }}</span>
+                                </td>
+                                <td v-if="isAL" class="px-2 py-2.5 text-center">
+                                    <span class="inline-flex items-center justify-center px-2 h-6 rounded text-[10px] font-bold" :class="student.eligible ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-600'">
+                                        {{ student.eligible ? 'Yes' : 'No' }}
+                                    </span>
                                 </td>
                             </tr>
                         </tbody>
                     </table>
                 </div>
 
-                <!-- ── Subject Analysis ─── -->
+                <!-- ═══ TAB: SUBJECT ANALYSIS ═══ -->
                 <div v-if="activeTab === 'subjects'" class="space-y-4">
                     <div v-for="sa in analysisResults.subject_analysis" :key="sa.subject" class="bg-white rounded-xl shadow-sm border p-5">
                         <div class="flex items-center justify-between mb-3">
-                            <h4 class="font-bold text-gray-800">{{ sa.subject }}</h4>
+                            <div>
+                                <h4 class="font-bold text-gray-800">{{ sa.subject }}</h4>
+                                <span v-if="sa.code" class="text-[10px] text-gray-400">Code: {{ sa.code }}</span>
+                            </div>
                             <span class="px-3 py-1 rounded-full text-xs font-bold" :class="sa.pass_rate >= 80 ? 'bg-green-100 text-green-700' : sa.pass_rate >= 50 ? 'bg-yellow-100 text-yellow-700' : 'bg-red-100 text-red-700'">
                                 {{ sa.pass_rate }}% Pass Rate
                             </span>
                         </div>
 
-                        <!-- Stats row -->
+                        <!-- Stats row with counts and percentages -->
                         <div class="grid grid-cols-5 gap-3 mb-3">
-                            <div class="text-center"><p class="text-sm font-bold text-green-600">{{ sa.a_count }}</p><p class="text-[10px] text-gray-400">A</p></div>
-                            <div class="text-center"><p class="text-sm font-bold text-blue-600">{{ sa.b_count }}</p><p class="text-[10px] text-gray-400">B</p></div>
-                            <div class="text-center"><p class="text-sm font-bold text-yellow-600">{{ sa.c_count }}</p><p class="text-[10px] text-gray-400">C</p></div>
-                            <div class="text-center"><p class="text-sm font-bold text-orange-600">{{ sa.s_count }}</p><p class="text-[10px] text-gray-400">S</p></div>
-                            <div class="text-center"><p class="text-sm font-bold text-red-600">{{ sa.w_count }}</p><p class="text-[10px] text-gray-400">W/F</p></div>
+                            <div class="text-center p-2 rounded-lg bg-green-50">
+                                <p class="text-sm font-bold text-green-600">{{ sa.a_count }}</p>
+                                <p class="text-[10px] text-green-500 font-bold">A ({{ sa.a_pct }}%)</p>
+                            </div>
+                            <div class="text-center p-2 rounded-lg bg-blue-50">
+                                <p class="text-sm font-bold text-blue-600">{{ sa.b_count }}</p>
+                                <p class="text-[10px] text-blue-500 font-bold">B ({{ sa.b_pct }}%)</p>
+                            </div>
+                            <div class="text-center p-2 rounded-lg bg-yellow-50">
+                                <p class="text-sm font-bold text-yellow-600">{{ sa.c_count }}</p>
+                                <p class="text-[10px] text-yellow-500 font-bold">C ({{ sa.c_pct }}%)</p>
+                            </div>
+                            <div class="text-center p-2 rounded-lg bg-orange-50">
+                                <p class="text-sm font-bold text-orange-600">{{ sa.s_count }}</p>
+                                <p class="text-[10px] text-orange-500 font-bold">S ({{ sa.s_pct }}%)</p>
+                            </div>
+                            <div class="text-center p-2 rounded-lg bg-red-50">
+                                <p class="text-sm font-bold text-red-600">{{ sa.w_count }}</p>
+                                <p class="text-[10px] text-red-500 font-bold">W ({{ sa.w_pct }}%)</p>
+                            </div>
                         </div>
 
                         <!-- Grade distribution bar -->
-                        <div class="flex h-5 rounded-lg overflow-hidden">
+                        <div class="flex h-6 rounded-lg overflow-hidden">
                             <div v-if="sa.a_count" class="bg-green-500 flex items-center justify-center text-[10px] font-bold text-white" :style="{ width: (sa.a_count / sa.total * 100) + '%' }">A</div>
                             <div v-if="sa.b_count" class="bg-blue-500 flex items-center justify-center text-[10px] font-bold text-white" :style="{ width: (sa.b_count / sa.total * 100) + '%' }">B</div>
                             <div v-if="sa.c_count" class="bg-yellow-500 flex items-center justify-center text-[10px] font-bold text-white" :style="{ width: (sa.c_count / sa.total * 100) + '%' }">C</div>
                             <div v-if="sa.s_count" class="bg-orange-500 flex items-center justify-center text-[10px] font-bold text-white" :style="{ width: (sa.s_count / sa.total * 100) + '%' }">S</div>
                             <div v-if="sa.w_count" class="bg-red-500 flex items-center justify-center text-[10px] font-bold text-white" :style="{ width: (sa.w_count / sa.total * 100) + '%' }">W</div>
+                        </div>
+
+                        <!-- Pass/Fail summary -->
+                        <div class="mt-3 flex items-center gap-4 text-xs">
+                            <span class="text-gray-500">Total: <strong class="text-gray-700">{{ sa.total }}</strong></span>
+                            <span class="text-green-600">Pass: <strong>{{ sa.pass_count }}</strong> ({{ sa.pass_rate }}%)</span>
+                            <span class="text-red-600">Fail: <strong>{{ sa.fail_count }}</strong> ({{ sa.fail_rate }}%)</span>
                         </div>
 
                         <!-- A/L: show mean and std dev -->
@@ -454,7 +688,116 @@ STU-002,Sanduni Silva,B,A,W,A</div>
                     </div>
                 </div>
 
-                <!-- A/L: Z-Score detail table -->
+                <!-- ═══ TAB: ZONAL REPORT ═══ -->
+                <div v-if="activeTab === 'zonal' && analysisResults.zonal_summary" class="space-y-6">
+                    <!-- Performance Tiers (A-count distribution) -->
+                    <div class="bg-white rounded-xl shadow-sm border p-6">
+                        <h4 class="text-sm font-bold text-gray-800 mb-1">Performance Tiers — A-Grade Distribution</h4>
+                        <p class="text-xs text-gray-400 mb-4">Number of students who obtained exactly N "A" grades</p>
+                        <div class="overflow-x-auto">
+                            <table class="min-w-full text-xs">
+                                <thead>
+                                    <tr class="bg-gray-50">
+                                        <th class="px-3 py-2 text-left font-bold text-gray-500">Tier</th>
+                                        <th class="px-3 py-2 text-center font-bold text-gray-500">Count</th>
+                                        <th class="px-3 py-2 text-center font-bold text-gray-500">Percentage</th>
+                                        <th class="px-3 py-2 text-left font-bold text-gray-500 w-1/2">Distribution</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-100">
+                                    <tr v-for="tier in analysisResults.zonal_summary.performance_tiers" :key="tier.label" class="hover:bg-gray-50">
+                                        <td class="px-3 py-2.5 font-bold text-gray-800">{{ tier.label }}</td>
+                                        <td class="px-3 py-2.5 text-center font-bold" :class="tier.count > 0 ? 'text-green-700' : 'text-gray-400'">{{ tier.count }}</td>
+                                        <td class="px-3 py-2.5 text-center text-gray-600">{{ tier.pct }}%</td>
+                                        <td class="px-3 py-2.5">
+                                            <div class="h-5 bg-gray-100 rounded-full overflow-hidden">
+                                                <div class="h-full rounded-full transition-all" :class="tier.count > 0 ? 'bg-green-500' : 'bg-gray-200'" :style="{width: Math.max(tier.pct, tier.count > 0 ? 2 : 0) + '%'}"></div>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Qualification Summary -->
+                    <div class="bg-white rounded-xl shadow-sm border p-6">
+                        <h4 class="text-sm font-bold text-gray-800 mb-4">Qualification Summary</h4>
+                        <div class="space-y-3">
+                            <div v-for="q in analysisResults.zonal_summary.qualification" :key="q.label_en" class="flex items-center justify-between p-3 rounded-lg bg-gray-50 border">
+                                <div>
+                                    <p class="text-sm font-bold text-gray-800">{{ q.label_en }}</p>
+                                    <p class="text-xs text-gray-500">{{ q.label }}</p>
+                                </div>
+                                <div class="text-right">
+                                    <p class="text-xl font-bold text-[#2c5f2d]">{{ q.count }}</p>
+                                    <p class="text-xs text-gray-500">{{ q.pct }}%</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Subject-wise Zonal Report Table -->
+                    <div class="bg-white rounded-xl shadow-sm border overflow-hidden">
+                        <div class="p-4 border-b bg-gray-50">
+                            <h4 class="text-sm font-bold text-gray-700">Subject-wise Performance Report (Zonal Format)</h4>
+                            <p class="text-xs text-gray-400">Detailed breakdown by subject — suitable for Zonal/Provincial Education Office reports</p>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="min-w-full text-xs">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th class="px-3 py-2.5 text-left font-bold text-gray-600 border-b">Subject</th>
+                                        <th class="px-2 py-2.5 text-center font-bold text-gray-600 border-b">Code</th>
+                                        <th class="px-2 py-2.5 text-center font-bold text-gray-600 border-b">Sat</th>
+                                        <th class="px-2 py-2.5 text-center font-bold text-green-700 border-b bg-green-50">A</th>
+                                        <th class="px-2 py-2.5 text-center font-bold text-green-600 border-b bg-green-50">A%</th>
+                                        <th class="px-2 py-2.5 text-center font-bold text-blue-700 border-b bg-blue-50">B</th>
+                                        <th class="px-2 py-2.5 text-center font-bold text-blue-600 border-b bg-blue-50">B%</th>
+                                        <th class="px-2 py-2.5 text-center font-bold text-yellow-700 border-b bg-yellow-50">C</th>
+                                        <th class="px-2 py-2.5 text-center font-bold text-yellow-600 border-b bg-yellow-50">C%</th>
+                                        <th class="px-2 py-2.5 text-center font-bold text-orange-700 border-b bg-orange-50">S</th>
+                                        <th class="px-2 py-2.5 text-center font-bold text-orange-600 border-b bg-orange-50">S%</th>
+                                        <th class="px-2 py-2.5 text-center font-bold text-red-700 border-b bg-red-50">W</th>
+                                        <th class="px-2 py-2.5 text-center font-bold text-red-600 border-b bg-red-50">W%</th>
+                                        <th class="px-2 py-2.5 text-center font-bold text-[#2c5f2d] border-b">Pass</th>
+                                        <th class="px-2 py-2.5 text-center font-bold text-[#2c5f2d] border-b">Pass%</th>
+                                        <th class="px-2 py-2.5 text-center font-bold text-red-600 border-b">Fail</th>
+                                        <th class="px-2 py-2.5 text-center font-bold text-red-600 border-b">Fail%</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-100">
+                                    <tr v-for="sp in analysisResults.zonal_summary.subject_performance" :key="sp.subject" class="hover:bg-gray-50">
+                                        <td class="px-3 py-2 font-bold text-gray-800 whitespace-nowrap">{{ sp.subject }}</td>
+                                        <td class="px-2 py-2 text-center text-gray-400 font-mono">{{ sp.code || '-' }}</td>
+                                        <td class="px-2 py-2 text-center font-bold text-gray-700">{{ sp.total }}</td>
+                                        <td class="px-2 py-2 text-center font-bold text-green-700 bg-green-50/50">{{ sp.a_count }}</td>
+                                        <td class="px-2 py-2 text-center text-green-600 bg-green-50/50">{{ sp.a_pct }}</td>
+                                        <td class="px-2 py-2 text-center font-bold text-blue-700 bg-blue-50/50">{{ sp.b_count }}</td>
+                                        <td class="px-2 py-2 text-center text-blue-600 bg-blue-50/50">{{ sp.b_pct }}</td>
+                                        <td class="px-2 py-2 text-center font-bold text-yellow-700 bg-yellow-50/50">{{ sp.c_count }}</td>
+                                        <td class="px-2 py-2 text-center text-yellow-600 bg-yellow-50/50">{{ sp.c_pct }}</td>
+                                        <td class="px-2 py-2 text-center font-bold text-orange-700 bg-orange-50/50">{{ sp.s_count }}</td>
+                                        <td class="px-2 py-2 text-center text-orange-600 bg-orange-50/50">{{ sp.s_pct }}</td>
+                                        <td class="px-2 py-2 text-center font-bold text-red-700 bg-red-50/50">{{ sp.w_count }}</td>
+                                        <td class="px-2 py-2 text-center text-red-600 bg-red-50/50">{{ sp.w_pct }}</td>
+                                        <td class="px-2 py-2 text-center font-bold text-[#2c5f2d]">{{ sp.pass_count }}</td>
+                                        <td class="px-2 py-2 text-center">
+                                            <span class="px-1.5 py-0.5 rounded text-[10px] font-bold"
+                                                :class="sp.pass_rate >= 80 ? 'bg-green-100 text-green-700' : sp.pass_rate >= 50 ? 'bg-yellow-100 text-yellow-700' : 'bg-red-100 text-red-700'">
+                                                {{ sp.pass_rate }}%
+                                            </span>
+                                        </td>
+                                        <td class="px-2 py-2 text-center font-bold text-red-600">{{ sp.fail_count }}</td>
+                                        <td class="px-2 py-2 text-center text-red-500">{{ sp.fail_rate }}%</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- A/L: Z-Score detail table (shown under Students tab) -->
                 <div v-if="isAL && activeTab === 'students'" class="bg-white rounded-xl shadow-sm border overflow-x-auto">
                     <div class="p-4 border-b bg-amber-50">
                         <h4 class="text-sm font-bold text-amber-800">Z-Score Breakdown</h4>
@@ -465,7 +808,7 @@ STU-002,Sanduni Silva,B,A,W,A</div>
                             <tr>
                                 <th class="px-3 py-2 text-left font-bold text-gray-500">Rank</th>
                                 <th class="px-3 py-2 text-left font-bold text-gray-500">Student</th>
-                                <th v-for="subj in subjectColumns" :key="subj" class="px-2 py-2 text-center font-bold text-gray-500">{{ subj.length > 8 ? subj.substring(0,7)+'..' : subj }}</th>
+                                <th v-for="subj in resolvedSubjectNames" :key="subj" class="px-2 py-2 text-center font-bold text-gray-500 whitespace-nowrap">{{ subj.length > 12 ? subj.substring(0,11)+'..' : subj }}</th>
                                 <th class="px-3 py-2 text-center font-bold text-amber-600">Avg Z</th>
                             </tr>
                         </thead>
@@ -473,8 +816,8 @@ STU-002,Sanduni Silva,B,A,W,A</div>
                             <tr v-for="student in analysisResults.students" :key="student.index_number" class="hover:bg-gray-50">
                                 <td class="px-3 py-2 font-bold text-gray-700">{{ student.rank }}</td>
                                 <td class="px-3 py-2 text-gray-700">{{ student.name || student.index_number }}</td>
-                                <td v-for="subj in subjectColumns" :key="subj" class="px-2 py-2 text-center">
-                                    <span v-if="student.z_scores[subj] !== null" class="font-bold" :class="student.z_scores[subj] >= 0 ? 'text-green-600' : 'text-red-600'">{{ student.z_scores[subj] }}</span>
+                                <td v-for="subj in resolvedSubjectNames" :key="subj" class="px-2 py-2 text-center">
+                                    <span v-if="student.z_scores && student.z_scores[subj] !== null && student.z_scores[subj] !== undefined" class="font-bold" :class="student.z_scores[subj] >= 0 ? 'text-green-600' : 'text-red-600'">{{ student.z_scores[subj] }}</span>
                                     <span v-else class="text-gray-300">-</span>
                                 </td>
                                 <td class="px-3 py-2 text-center font-bold" :class="student.avg_z_score >= 0 ? 'text-green-600' : 'text-red-600'">{{ student.avg_z_score }}</td>
