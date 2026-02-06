@@ -200,61 +200,125 @@ const activeTab = ref('overview'); // overview | students | subjects | zonal
             <div v-if="error" class="p-4 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">{{ error }}</div>
 
             <!-- ═══════ STEP 1: UPLOAD ═══════════════════════════════════ -->
-            <div v-if="step === 'upload'" class="bg-white rounded-xl shadow-sm border p-6 space-y-6">
-                <div>
-                    <h3 class="text-lg font-bold text-gray-800">Upload Result Sheet</h3>
-                    <p class="text-sm text-gray-500">Upload the result sheet from the Education Department (CSV format). Supports both plain grade format and official format with subject codes.</p>
+            <div v-if="step === 'upload'" class="space-y-6">
+                <div class="bg-white rounded-xl shadow-sm border p-6 space-y-6">
+                    <div>
+                        <h3 class="text-lg font-bold text-gray-800">Upload Result Sheet</h3>
+                        <p class="text-sm text-gray-500">විභාග දෙපාර්තමේන්තුවේ ප්‍රතිඵල පත්‍රය CSV ආකෘතියෙන් upload කරන්න.</p>
+                        <p class="text-sm text-gray-400 mt-1">Upload the official result sheet from the Department of Examinations as a CSV file.</p>
+                    </div>
+
+                    <!-- Exam Type -->
+                    <div>
+                        <label class="block text-sm font-bold text-gray-700 mb-3">විභාග වර්ගය / Exam Type</label>
+                        <div class="flex gap-4">
+                            <label class="flex items-center cursor-pointer p-4 rounded-xl border-2 transition-all flex-1" :class="examType === 'ol' ? 'border-[#2c5f2d] bg-green-50' : 'border-gray-200 hover:border-gray-300'">
+                                <input type="radio" v-model="examType" value="ol" class="w-4 h-4 text-[#2c5f2d]">
+                                <div class="ml-3">
+                                    <span class="text-sm font-bold text-gray-800">සා/පෙළ ප්‍රතිඵල / O/L Results</span>
+                                    <p class="text-xs text-gray-500 mt-0.5">S6 සුදුසුකම්, C3 සුදුසුකම්, A ගණන, විෂය විශ්ලේෂණය</p>
+                                </div>
+                            </label>
+                            <label class="flex items-center cursor-pointer p-4 rounded-xl border-2 transition-all flex-1" :class="examType === 'al' ? 'border-amber-500 bg-amber-50' : 'border-gray-200 hover:border-gray-300'">
+                                <input type="radio" v-model="examType" value="al" class="w-4 h-4 text-amber-600">
+                                <div class="ml-3">
+                                    <span class="text-sm font-bold text-gray-800">උ/පෙළ ප්‍රතිඵල / A/L Results</span>
+                                    <p class="text-xs text-gray-500 mt-0.5">Z-Score, Rank, විශ්වවිද්‍යාල සුදුසුකම්</p>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- File Upload -->
+                    <div>
+                        <label class="block text-sm font-bold text-gray-700 mb-2">CSV ගොනුව තෝරන්න / Select CSV File</label>
+                        <input type="file" accept=".csv,.txt" @change="selectFile" :disabled="loading"
+                            class="w-full text-sm text-gray-500 file:mr-4 file:py-2.5 file:px-5 file:rounded-xl file:border-0 file:text-sm file:font-bold file:bg-[#2c5f2d] file:text-white hover:file:bg-[#1e4420] disabled:opacity-50" />
+                        <p class="text-xs text-gray-400 mt-2">පළමු පේළිය column headers විය යුතුය. ශ්‍රේණි: A, B, C, S, W. නොපැමිණි සඳහා AB යොදන්න.</p>
+                    </div>
+
+                    <div v-if="loading" class="flex items-center gap-2 text-sm text-gray-500">
+                        <svg class="animate-spin h-4 w-4 text-[#2c5f2d]" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                        Parsing file...
+                    </div>
                 </div>
 
-                <!-- Exam Type -->
-                <div>
-                    <label class="block text-sm font-bold text-gray-700 mb-3">Exam Type</label>
-                    <div class="flex gap-4">
-                        <label class="flex items-center cursor-pointer p-3 rounded-xl border-2 transition-all" :class="examType === 'ol' ? 'border-[#2c5f2d] bg-green-50' : 'border-gray-200 hover:border-gray-300'">
-                            <input type="radio" v-model="examType" value="ol" class="w-4 h-4 text-[#2c5f2d]">
-                            <div class="ml-3">
-                                <span class="text-sm font-bold text-gray-800">O/L Results</span>
-                                <p class="text-xs text-gray-500">Ordinary Level — S6, C3, A count analysis</p>
+                <!-- How it works -->
+                <div class="bg-white rounded-xl shadow-sm border p-6 space-y-4">
+                    <h4 class="text-sm font-bold text-gray-800">මෙය ක්‍රියා කරන ආකාරය / How it works</h4>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <!-- Official format explanation -->
+                        <div class="p-4 rounded-xl bg-green-50 border border-green-200">
+                            <div class="flex items-center gap-2 mb-2">
+                                <span class="w-6 h-6 rounded-full bg-green-600 text-white text-xs font-bold flex items-center justify-center">1</span>
+                                <p class="text-sm font-bold text-green-800">නිල ප්‍රතිඵල පත්‍රයේ ආකෘතිය</p>
                             </div>
-                        </label>
-                        <label class="flex items-center cursor-pointer p-3 rounded-xl border-2 transition-all" :class="examType === 'al' ? 'border-amber-500 bg-amber-50' : 'border-gray-200 hover:border-gray-300'">
-                            <input type="radio" v-model="examType" value="al" class="w-4 h-4 text-amber-600">
-                            <div class="ml-3">
-                                <span class="text-sm font-bold text-gray-800">A/L Results</span>
-                                <p class="text-xs text-gray-500">Advanced Level — Z-Score, Rank & Eligibility</p>
+                            <p class="text-xs text-green-700 mb-2">විභාග දෙපාර්තමේන්තුවෙන් පාසලට ලැබෙන නිල ප්‍රතිඵල පත්‍රයේ එක් එක් විෂයය සඳහා <strong>විෂය කේතය + ශ්‍රේණිය</strong> ලෙස දත්ත ඇත.</p>
+                            <p class="text-xs text-green-600 mb-3">The official result sheet from the Department of Examinations contains <strong>subject code + grade</strong> for each subject (e.g., 32S A = Mathematics grade A).</p>
+                            <div class="bg-white rounded-lg p-2.5 font-mono text-[11px] text-green-800 overflow-x-auto">
+                                <div>Index Number,Name,Religion,Language,English,Maths,...</div>
+                                <div>23962860,Kamal,<strong>11S A</strong>,<strong>21 A</strong>,<strong>31 B</strong>,<strong>32S A</strong>,...</div>
                             </div>
-                        </label>
+                            <div class="mt-2 flex flex-wrap gap-1">
+                                <span class="text-[10px] bg-green-100 text-green-700 px-1.5 py-0.5 rounded font-bold">11 = බුද්ධ ධර්මය</span>
+                                <span class="text-[10px] bg-green-100 text-green-700 px-1.5 py-0.5 rounded font-bold">21 = සිංහල</span>
+                                <span class="text-[10px] bg-green-100 text-green-700 px-1.5 py-0.5 rounded font-bold">31 = English</span>
+                                <span class="text-[10px] bg-green-100 text-green-700 px-1.5 py-0.5 rounded font-bold">32 = ගණිතය</span>
+                                <span class="text-[10px] bg-green-100 text-green-700 px-1.5 py-0.5 rounded font-bold">34 = විද්‍යාව</span>
+                                <span class="text-[10px] bg-green-100 text-green-700 px-1.5 py-0.5 rounded font-bold">33 = ඉතිහාසය</span>
+                            </div>
+                            <p class="text-[10px] text-green-600 mt-2">S = සිංහල මාධ්‍ය, T = දෙමළ මාධ්‍ය, E = ඉංග්‍රීසි මාධ්‍ය</p>
+                        </div>
+
+                        <!-- Simple format explanation -->
+                        <div class="p-4 rounded-xl bg-blue-50 border border-blue-200">
+                            <div class="flex items-center gap-2 mb-2">
+                                <span class="w-6 h-6 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center">2</span>
+                                <p class="text-sm font-bold text-blue-800">සරල ශ්‍රේණි ආකෘතිය</p>
+                            </div>
+                            <p class="text-xs text-blue-700 mb-2">ඔබට විෂය කේත නොමැතිව, <strong>විෂය නම + ශ්‍රේණිය</strong> පමණක් ඇති සරල CSV ගොනුවක් ද upload කළ හැක.</p>
+                            <p class="text-xs text-blue-600 mb-3">You can also upload a simple CSV with just <strong>subject names as column headers and grades</strong> (A, B, C, S, W) as values.</p>
+                            <div class="bg-white rounded-lg p-2.5 font-mono text-[11px] text-blue-800 overflow-x-auto">
+                                <div>Index Number,Name,Mathematics,Sinhala,English,Science</div>
+                                <div>STU-001,Kamal,<strong>A</strong>,<strong>B</strong>,<strong>C</strong>,<strong>S</strong></div>
+                            </div>
+                            <p class="text-[10px] text-blue-500 mt-2">Column headers වල විෂය නම් සඳහන් කරන්න.</p>
+                        </div>
+                    </div>
+
+                    <div class="p-3 bg-amber-50 border border-amber-200 rounded-lg">
+                        <p class="text-xs text-amber-700"><strong>ස්වයංක්‍රිය හඳුනාගැනීම:</strong> ඔබේ ගොනුවේ විෂය කේත තිබේ නම්, පද්ධතිය ඒවා ස්වයංක්‍රියව හඳුනාගෙන විෂය නම් බවට පරිවර්තනය කරයි.</p>
+                        <p class="text-xs text-amber-600 mt-0.5"><strong>Auto-detection:</strong> If your file contains subject codes, the system will automatically detect them and resolve to subject names.</p>
                     </div>
                 </div>
 
-                <!-- File Upload -->
-                <div>
-                    <label class="block text-sm font-bold text-gray-700 mb-2">Select CSV File</label>
-                    <input type="file" accept=".csv,.txt" @change="selectFile" :disabled="loading"
-                        class="w-full text-sm text-gray-500 file:mr-4 file:py-2.5 file:px-5 file:rounded-xl file:border-0 file:text-sm file:font-bold file:bg-[#2c5f2d] file:text-white hover:file:bg-[#1e4420] disabled:opacity-50" />
-                    <p class="text-xs text-gray-400 mt-2">First row must be column headers. Grades: A, B, C, S, W. Use AB for absent.</p>
-                </div>
-
-                <!-- Sample Formats -->
-                <div class="space-y-3">
-                    <div class="bg-gray-50 rounded-lg border p-4">
-                        <p class="text-xs font-bold text-gray-600 mb-2">Format 1 — Plain grades (subject names as headers):</p>
-                        <div class="font-mono text-xs text-gray-600 whitespace-pre">Index Number,Name,Mathematics,Sinhala,English,Science
-STU-001,Kamal Perera,A,B,C,S
-STU-002,Sanduni Silva,B,A,W,A</div>
+                <!-- Download Sample Files -->
+                <div class="bg-white rounded-xl shadow-sm border p-6">
+                    <h4 class="text-sm font-bold text-gray-800 mb-1">නියැදි ගොනු බාගත කරන්න / Download Sample Files</h4>
+                    <p class="text-xs text-gray-500 mb-4">පරීක්ෂා කිරීම සඳහා මෙම නියැදි CSV ගොනු බාගත කර upload කරන්න. / Download these sample CSV files to test the analysis.</p>
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                        <a href="/test-data/ol_results_with_codes.csv" download class="p-3 rounded-xl border-2 border-green-200 bg-green-50 hover:bg-green-100 transition-colors text-center group">
+                            <p class="text-xs font-bold text-green-700 group-hover:text-green-800">සා/පෙළ (කේත සහිත)</p>
+                            <p class="text-[10px] text-green-500 mt-0.5">O/L with subject codes</p>
+                            <p class="text-[10px] text-green-400 mt-1">24 students, 9 subjects</p>
+                        </a>
+                        <a href="/test-data/ol_results_plain.csv" download class="p-3 rounded-xl border-2 border-blue-200 bg-blue-50 hover:bg-blue-100 transition-colors text-center group">
+                            <p class="text-xs font-bold text-blue-700 group-hover:text-blue-800">සා/පෙළ (සරල)</p>
+                            <p class="text-[10px] text-blue-500 mt-0.5">O/L plain grades</p>
+                            <p class="text-[10px] text-blue-400 mt-1">24 students, 9 subjects</p>
+                        </a>
+                        <a href="/test-data/al_results_with_codes.csv" download class="p-3 rounded-xl border-2 border-green-200 bg-green-50 hover:bg-green-100 transition-colors text-center group">
+                            <p class="text-xs font-bold text-green-700 group-hover:text-green-800">උ/පෙළ (කේත සහිත)</p>
+                            <p class="text-[10px] text-green-500 mt-0.5">A/L with subject codes</p>
+                            <p class="text-[10px] text-green-400 mt-1">20 students, 4 subjects</p>
+                        </a>
+                        <a href="/test-data/al_results_plain.csv" download class="p-3 rounded-xl border-2 border-blue-200 bg-blue-50 hover:bg-blue-100 transition-colors text-center group">
+                            <p class="text-xs font-bold text-blue-700 group-hover:text-blue-800">උ/පෙළ (සරල)</p>
+                            <p class="text-[10px] text-blue-500 mt-0.5">A/L plain grades</p>
+                            <p class="text-[10px] text-blue-400 mt-1">20 students, 4 subjects</p>
+                        </a>
                     </div>
-                    <div class="bg-green-50 rounded-lg border border-green-200 p-4">
-                        <p class="text-xs font-bold text-green-700 mb-2">Format 2 — With subject codes (official result sheet format):</p>
-                        <div class="font-mono text-xs text-green-700 whitespace-pre">Index Number,Name,Subject1,Subject2,Subject3,Subject4
-23962860,Kamal Perera,11S A,21S A,31 B,32S C
-23962870,Sanduni Silva,11S B,21S A,31 C,32S A</div>
-                        <p class="text-xs text-green-600 mt-2">Subject codes are automatically detected and resolved. E.g., 32 = Mathematics, 11 = Buddhism, 34 = Science</p>
-                    </div>
-                </div>
-
-                <div v-if="loading" class="flex items-center gap-2 text-sm text-gray-500">
-                    <svg class="animate-spin h-4 w-4 text-[#2c5f2d]" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
-                    Parsing file...
                 </div>
             </div>
 
@@ -263,32 +327,32 @@ STU-002,Sanduni Silva,B,A,W,A</div>
                 <!-- Format Detection Banner -->
                 <div v-if="detectedFormat === 'subject_code'" class="p-4 bg-green-50 border border-green-200 rounded-xl">
                     <div class="flex items-center gap-2">
-                        <svg class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        <svg class="w-5 h-5 text-green-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                         <div>
-                            <p class="text-sm font-bold text-green-700">Subject codes detected in your data</p>
-                            <p class="text-xs text-green-600">The system detected official Department of Examinations subject codes (e.g., 32 = Mathematics). Subject names will be automatically resolved during analysis.</p>
+                            <p class="text-sm font-bold text-green-700">විෂය කේත හඳුනාගන්නා ලදී / Subject codes detected</p>
+                            <p class="text-xs text-green-600">ඔබේ දත්තවල විභාග දෙපාර්තමේන්තුවේ නිල විෂය කේත ඇත (උදා: 32 = ගණිතය). විශ්ලේෂණයේදී විෂය නම් ස්වයංක්‍රියව සකසනු ලැබේ.</p>
                         </div>
                     </div>
                 </div>
 
                 <div class="bg-white rounded-xl shadow-sm border p-6">
                     <div class="flex items-center justify-between mb-4">
-                        <h3 class="text-lg font-bold text-gray-800">Map Columns</h3>
+                        <h3 class="text-lg font-bold text-gray-800">තීරු සිතියම්ගත කිරීම / Map Columns</h3>
                         <button @click="step = 'upload'" class="text-sm text-gray-500 hover:text-gray-700 underline">Back</button>
                     </div>
-                    <p class="text-sm text-gray-500 mb-5">Select which column represents each field. The remaining columns will be treated as subject results.</p>
+                    <p class="text-sm text-gray-500 mb-5">එක් එක් තීරුව නියෝජනය කරන දේ තෝරන්න. ඉතිරි තීරු විෂය ප්‍රතිඵල ලෙස සැළකේ. / Select which column represents each field.</p>
 
                     <!-- Index Number & Name selectors -->
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
                         <div>
-                            <label class="block text-xs font-bold text-gray-500 uppercase mb-1.5">Index Number Column <span class="text-red-500">*</span></label>
+                            <label class="block text-xs font-bold text-gray-500 uppercase mb-1.5">අංක අනු අංකය / Index Number Column <span class="text-red-500">*</span></label>
                             <select v-model="indexColumn" class="w-full rounded-lg border-gray-300 text-sm p-2 focus:ring-[#2c5f2d] focus:border-[#2c5f2d]">
                                 <option value="">-- Select --</option>
                                 <option v-for="h in headers" :key="h" :value="h">{{ h }}</option>
                             </select>
                         </div>
                         <div>
-                            <label class="block text-xs font-bold text-gray-500 uppercase mb-1.5">Name Column <span class="text-gray-300">(optional)</span></label>
+                            <label class="block text-xs font-bold text-gray-500 uppercase mb-1.5">නම / Name Column <span class="text-gray-300">(optional)</span></label>
                             <select v-model="nameColumn" class="w-full rounded-lg border-gray-300 text-sm p-2 focus:ring-[#2c5f2d] focus:border-[#2c5f2d]">
                                 <option value="">-- None --</option>
                                 <option v-for="h in headers" :key="h" :value="h" :disabled="h === indexColumn">{{ h }}</option>
@@ -298,7 +362,7 @@ STU-002,Sanduni Silva,B,A,W,A</div>
 
                     <!-- Subject columns toggle -->
                     <div>
-                        <label class="block text-xs font-bold text-gray-500 uppercase mb-2">Subject Columns (toggle on/off)</label>
+                        <label class="block text-xs font-bold text-gray-500 uppercase mb-2">විෂය තීරු / Subject Columns (toggle on/off)</label>
                         <div class="flex flex-wrap gap-2">
                             <button v-for="h in availableSubjectHeaders" :key="h" @click="toggleSubject(h)"
                                 class="px-3 py-1.5 rounded-full text-xs font-bold transition-all border"
@@ -387,7 +451,7 @@ STU-002,Sanduni Silva,B,A,W,A</div>
 
                 <!-- Subject Code Detection Info -->
                 <div v-if="analysisResults.subject_code_usage && Object.keys(analysisResults.subject_code_usage).length > 0" class="p-3 bg-green-50 border border-green-200 rounded-xl">
-                    <p class="text-xs font-bold text-green-700 mb-1">Detected Subject Codes:</p>
+                    <p class="text-xs font-bold text-green-700 mb-1">හඳුනාගත් විෂය කේත / Detected Subject Codes:</p>
                     <div class="flex flex-wrap gap-1.5">
                         <span v-for="(name, code) in analysisResults.subject_code_usage" :key="code"
                             class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-green-100 text-green-700">
@@ -438,10 +502,10 @@ STU-002,Sanduni Silva,B,A,W,A</div>
 
                 <!-- Tabs -->
                 <div class="flex gap-1 bg-gray-100 rounded-xl p-1 w-fit">
-                    <button @click="activeTab = 'overview'" class="px-4 py-2 rounded-lg text-sm font-bold transition-colors" :class="activeTab === 'overview' ? 'bg-white text-[#2c5f2d] shadow-sm' : 'text-gray-500 hover:text-gray-700'">Overview</button>
-                    <button @click="activeTab = 'students'" class="px-4 py-2 rounded-lg text-sm font-bold transition-colors" :class="activeTab === 'students' ? 'bg-white text-[#2c5f2d] shadow-sm' : 'text-gray-500 hover:text-gray-700'">Student Results</button>
-                    <button @click="activeTab = 'subjects'" class="px-4 py-2 rounded-lg text-sm font-bold transition-colors" :class="activeTab === 'subjects' ? 'bg-white text-[#2c5f2d] shadow-sm' : 'text-gray-500 hover:text-gray-700'">Subject Analysis</button>
-                    <button @click="activeTab = 'zonal'" class="px-4 py-2 rounded-lg text-sm font-bold transition-colors" :class="activeTab === 'zonal' ? 'bg-white text-[#2c5f2d] shadow-sm' : 'text-gray-500 hover:text-gray-700'">Zonal Report</button>
+                    <button @click="activeTab = 'overview'" class="px-4 py-2 rounded-lg text-sm font-bold transition-colors" :class="activeTab === 'overview' ? 'bg-white text-[#2c5f2d] shadow-sm' : 'text-gray-500 hover:text-gray-700'">සාරාංශය</button>
+                    <button @click="activeTab = 'students'" class="px-4 py-2 rounded-lg text-sm font-bold transition-colors" :class="activeTab === 'students' ? 'bg-white text-[#2c5f2d] shadow-sm' : 'text-gray-500 hover:text-gray-700'">සිසුන්ගේ ප්‍රතිඵල</button>
+                    <button @click="activeTab = 'subjects'" class="px-4 py-2 rounded-lg text-sm font-bold transition-colors" :class="activeTab === 'subjects' ? 'bg-white text-[#2c5f2d] shadow-sm' : 'text-gray-500 hover:text-gray-700'">විෂය විශ්ලේෂණය</button>
+                    <button @click="activeTab = 'zonal'" class="px-4 py-2 rounded-lg text-sm font-bold transition-colors" :class="activeTab === 'zonal' ? 'bg-white text-[#2c5f2d] shadow-sm' : 'text-gray-500 hover:text-gray-700'">කලාප වාර්තාව</button>
                 </div>
 
                 <!-- ═══ TAB: OVERVIEW ═══ -->
