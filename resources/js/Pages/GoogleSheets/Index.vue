@@ -3,7 +3,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, useForm, router } from '@inertiajs/vue3';
 import { ref } from 'vue';
 
-const props = defineProps({ configs: Array });
+const props = defineProps({ configs: Array, subjects: Array });
 const showCreate = ref(false);
 const showUpload = ref(false);
 const previewData = ref(null);
@@ -63,6 +63,26 @@ const destroy = (id) => {
 const extractSheetId = (url) => {
     const match = url.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
     if (match) form.sheet_id = match[1];
+};
+
+const copySubjects = () => {
+    if (!props.subjects || !props.subjects.length) return;
+    const text = props.subjects.join('\n');
+    navigator.clipboard.writeText(text).then(() => {
+        alert('Subjects copied to clipboard! You can now paste this list into your Google Form dropdown options.');
+    });
+};
+
+const downloadSubjects = () => {
+    if (!props.subjects || !props.subjects.length) return;
+    const text = props.subjects.join('\n');
+    const blob = new Blob([text], { type: 'text/plain' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'school_subjects_list.txt';
+    a.click();
+    window.URL.revokeObjectURL(url);
 };
 
 const statusColors = {
@@ -161,6 +181,33 @@ const statusColors = {
                     <li>Paste below and select data type</li>
                     <li>Click "Sync Now" to import data</li>
                 </ol>
+            </div>
+
+            <!-- Subject List for Google Forms -->
+            <div class="bg-purple-50 border border-purple-200 rounded-xl p-5" v-if="subjects && subjects.length > 0">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-3">
+                    <div>
+                        <h3 class="font-bold text-purple-800">Subject List (for Google Forms)</h3>
+                        <p class="text-xs text-purple-600">Copy this list to your Google Form "Dropdown" options to prevent syntax errors.</p>
+                    </div>
+                    <div class="flex gap-2">
+                        <button @click="copySubjects" class="px-3 py-1.5 bg-white border border-purple-200 text-purple-700 rounded-lg text-xs font-bold hover:bg-purple-50 flex items-center gap-1">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
+                            Copy List
+                        </button>
+                        <button @click="downloadSubjects" class="px-3 py-1.5 bg-white border border-purple-200 text-purple-700 rounded-lg text-xs font-bold hover:bg-purple-50 flex items-center gap-1">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                            Download
+                        </button>
+                    </div>
+                </div>
+                <div class="bg-white rounded-lg border border-purple-200 p-2 max-h-40 overflow-y-auto">
+                    <div class="flex flex-wrap gap-1">
+                        <span v-for="subject in subjects" :key="subject" class="inline-block px-2 py-1 bg-purple-100 text-purple-700 text-xs rounded-md border border-purple-200">
+                            {{ subject }}
+                        </span>
+                    </div>
+                </div>
             </div>
 
             <!-- Template Guide -->

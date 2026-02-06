@@ -51,9 +51,9 @@ class RealSchoolSeeder extends Seeder
             // 3. Time Slots
             $this->createTimeSlots();
 
-            // 4. Grades (6-13)
+            // 4. Grades (1-13)
             $grades = [];
-            for ($i = 6; $i <= 13; $i++) {
+            for ($i = 1; $i <= 13; $i++) {
                 $grades[$i] = Grade::firstOrCreate(
                     ['level' => $i],
                     ['name' => "Grade $i"]
@@ -66,16 +66,25 @@ class RealSchoolSeeder extends Seeder
             // 6. Teachers
             $teachers = $this->createTeachers($subjects);
 
-            // 7. O/L Classes & Curriculum (Grades 6-11) with VARIED basket subjects per class
-            for ($g = 6; $g <= 11; $g++) {
+            // 7. Classes & Curriculum (Grades 1-11)
+            for ($g = 1; $g <= 11; $g++) {
                 $grade = $grades[$g];
                 $classes = [];
-                foreach (['A', 'B', 'C'] as $section) {
+                // Primary (1-5) usually has fewer parallel classes, but for consistency let's use A/B
+                // Secondary (6-11) has A/B/C
+                $sections = ($g <= 5) ? ['A', 'B'] : ['A', 'B', 'C'];
+                
+                foreach ($sections as $section) {
                     $classes[$section] = SchoolClass::firstOrCreate(
                         ['grade_id' => $grade->id, 'name' => "{$g}-{$section}"]
                     );
                 }
-                $this->assignOlCurriculum($grade, $classes, $subjects, $teachers);
+
+                if ($g <= 5) {
+                    $this->assignPrimaryCurriculum($grade, $classes, $subjects, $teachers);
+                } else {
+                    $this->assignOlCurriculum($grade, $classes, $subjects, $teachers);
+                }
             }
 
             // 8. A/L Classes & Curriculum (Grades 12-13)
@@ -84,7 +93,8 @@ class RealSchoolSeeder extends Seeder
                 $sciClass = SchoolClass::firstOrCreate(['grade_id' => $grade->id, 'name' => "{$g}-Science"]);
                 $artsClass = SchoolClass::firstOrCreate(['grade_id' => $grade->id, 'name' => "{$g}-Arts"]);
                 $commClass = SchoolClass::firstOrCreate(['grade_id' => $grade->id, 'name' => "{$g}-Commerce"]);
-                $this->assignAlCurriculum($grade, $sciClass, $artsClass, $commClass, $subjects, $teachers);
+                $techClass = SchoolClass::firstOrCreate(['grade_id' => $grade->id, 'name' => "{$g}-Technology"]);
+                $this->assignAlCurriculum($grade, $sciClass, $artsClass, $commClass, $techClass, $subjects, $teachers);
             }
 
             // 9. Students (~1000)
@@ -132,54 +142,89 @@ class RealSchoolSeeder extends Seeder
     private function createSubjects(): array
     {
         $list = [
+            // ===== PRIMARY (Grades 1-5) =====
+            'Mathematics (Primary)' => ['code' => 'MATH-P', 'color' => '#fcd34d', 'cat' => 'primary', 'label' => 'Primary', 'periods' => 5],
+            'Sinhala Language (Primary)' => ['code' => 'SIN-P', 'color' => '#fca5a5', 'cat' => 'primary', 'label' => 'Primary', 'periods' => 5],
+            'Tamil Language (Primary)' => ['code' => 'TAM-P', 'color' => '#a78bfa', 'cat' => 'primary', 'label' => 'Primary', 'periods' => 5],
+            'English Language (Primary)' => ['code' => 'ENG-P', 'color' => '#cbd5e1', 'cat' => 'primary', 'label' => 'Primary', 'periods' => 5],
+            'Environmental Studies' => ['code' => 'ENV', 'color' => '#86efac', 'cat' => 'primary', 'label' => 'Primary', 'periods' => 5],
+            'Religion (Primary)' => ['code' => 'REL-P', 'color' => '#fbbf24', 'cat' => 'primary', 'label' => 'Primary', 'periods' => 2],
+            'Play Activities' => ['code' => 'PLAY', 'color' => '#f9a8d4', 'cat' => 'primary', 'label' => 'Primary', 'periods' => 3],
+            'Creative Activities' => ['code' => 'CREATE', 'color' => '#f472b6', 'cat' => 'primary', 'label' => 'Primary', 'periods' => 3],
+            'Life Skills' => ['code' => 'LIFE', 'color' => '#fca5a5', 'cat' => 'primary', 'label' => 'Primary', 'periods' => 3],
+            'Computer Awareness' => ['code' => 'COMP', 'color' => '#67e8f9', 'cat' => 'primary', 'label' => 'Primary', 'periods' => 2],
+
             // ===== CORE SUBJECTS (Grades 6-11 O/L) =====
             'Buddhism'              => ['code' => 'BUD',   'color' => '#fcd34d', 'cat' => 'core',     'label' => 'Core Subjects',            'periods' => 2],
             'Catholicism'           => ['code' => 'RC',    'color' => '#fbbf24', 'cat' => 'core',     'label' => 'Core Subjects',            'periods' => 2],
-            'Islam'                 => ['code' => 'ISL',   'color' => '#f59e0b', 'cat' => 'core',     'label' => 'Core Subjects',            'periods' => 2],
+            'Christianity'          => ['code' => 'CHR',   'color' => '#f59e0b', 'cat' => 'core',     'label' => 'Core Subjects',            'periods' => 2],
+            'Islam'                 => ['code' => 'ISL',   'color' => '#10b981', 'cat' => 'core',     'label' => 'Core Subjects',            'periods' => 2],
             'Hinduism'              => ['code' => 'HIN',   'color' => '#d97706', 'cat' => 'core',     'label' => 'Core Subjects',            'periods' => 2],
             'Sinhala Language'      => ['code' => 'SIN',   'color' => '#fca5a5', 'cat' => 'core',     'label' => 'Core Subjects',            'periods' => 5],
+            'Tamil Language'        => ['code' => 'TAM',   'color' => '#a78bfa', 'cat' => 'core',     'label' => 'Core Subjects',            'periods' => 5],
             'Mathematics'           => ['code' => 'MATH',  'color' => '#93c5fd', 'cat' => 'core',     'label' => 'Core Subjects',            'periods' => 6],
             'Science'               => ['code' => 'SCI',   'color' => '#86efac', 'cat' => 'core',     'label' => 'Core Subjects',            'periods' => 5],
             'English Language'      => ['code' => 'ENG',   'color' => '#cbd5e1', 'cat' => 'core',     'label' => 'Core Subjects',            'periods' => 4],
             'History'               => ['code' => 'HIS',   'color' => '#fdba74', 'cat' => 'core',     'label' => 'Core Subjects',            'periods' => 2],
 
-            // ===== BASKET I — Category I (Social / Language) =====
-            'Geography'             => ['code' => 'GEO',   'color' => '#d8b4fe', 'cat' => 'basket_1', 'label' => 'Basket I (Category I)',    'periods' => 3],
-            'Civic Education'       => ['code' => 'CIV',   'color' => '#c4b5fd', 'cat' => 'basket_1', 'label' => 'Basket I (Category I)',    'periods' => 3],
-            'Tamil Language'        => ['code' => 'TAM',   'color' => '#a78bfa', 'cat' => 'basket_1', 'label' => 'Basket I (Category I)',    'periods' => 3],
-            'Business & Accounting' => ['code' => 'BAS',   'color' => '#8b5cf6', 'cat' => 'basket_1', 'label' => 'Basket I (Category I)',    'periods' => 3],
-
-            // ===== BASKET II — Category II (Aesthetic) =====
-            'Eastern Music'         => ['code' => 'MUS-E', 'color' => '#f9a8d4', 'cat' => 'basket_2', 'label' => 'Basket II (Category II)',  'periods' => 3],
-            'Western Music'         => ['code' => 'MUS-W', 'color' => '#f472b6', 'cat' => 'basket_2', 'label' => 'Basket II (Category II)',  'periods' => 3],
-            'Art'                   => ['code' => 'ART',   'color' => '#fb7185', 'cat' => 'basket_2', 'label' => 'Basket II (Category II)',  'periods' => 3],
-            'Dancing'               => ['code' => 'DAN',   'color' => '#e879f9', 'cat' => 'basket_2', 'label' => 'Basket II (Category II)',  'periods' => 3],
-            'Drama & Theatre'       => ['code' => 'DRA',   'color' => '#d946ef', 'cat' => 'basket_2', 'label' => 'Basket II (Category II)',  'periods' => 3],
-
-            // ===== BASKET III — Category III (Technical / Practical) =====
-            'ICT'                   => ['code' => 'ICT',   'color' => '#67e8f9', 'cat' => 'basket_3', 'label' => 'Basket III (Category III)','periods' => 3],
-            'Health & Physical Ed.' => ['code' => 'HPE',   'color' => '#4ade80', 'cat' => 'basket_3', 'label' => 'Basket III (Category III)','periods' => 3],
-            'Agriculture & Food Tech' => ['code' => 'AGRI', 'color' => '#a3e635', 'cat' => 'basket_3', 'label' => 'Basket III (Category III)','periods' => 3],
-            'Home Economics'        => ['code' => 'HOME',  'color' => '#84cc16', 'cat' => 'basket_3', 'label' => 'Basket III (Category III)','periods' => 3],
-            'Crafts'                => ['code' => 'CRAFT', 'color' => '#65a30d', 'cat' => 'basket_3', 'label' => 'Basket III (Category III)','periods' => 3],
+            // ===== O/L BASKET SUBJECTS =====
+            'Geography'             => ['code' => 'GEO',   'color' => '#d8b4fe', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
+            'Civic Education'       => ['code' => 'CIV',   'color' => '#c4b5fd', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
+            'Entrepreneurship Studies' => ['code' => 'ENT',   'color' => '#8b5cf6', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
+            'Business & Accounting Studies' => ['code' => 'BAS',   'color' => '#7c3aed', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
+            'Eastern Music'         => ['code' => 'MUS-E', 'color' => '#f9a8d4', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
+            'Western Music'         => ['code' => 'MUS-W', 'color' => '#f472b6', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
+            'Art'                   => ['code' => 'ART',   'color' => '#fb7185', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
+            'Dancing'               => ['code' => 'DAN',   'color' => '#e879f9', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
+            'Drama & Theatre'       => ['code' => 'DRA',   'color' => '#d946ef', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
+            'Sinhala Literature'    => ['code' => 'SINLIT','color' => '#fca5a5', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
+            'Tamil Literature'      => ['code' => 'TAMLIT','color' => '#a78bfa', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
+            'ICT'                   => ['code' => 'ICT',   'color' => '#67e8f9', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
+            'Health & Physical Education' => ['code' => 'HPE',   'color' => '#4ade80', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
+            'Agriculture & Food Tech' => ['code' => 'AGRI', 'color' => '#a3e635', 'cat' => 'basket', 'label' => 'Basket Subjects',          'periods' => 3],
+            'Home Economics'        => ['code' => 'HOME',  'color' => '#84cc16', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
+            'Communication & Media Studies' => ['code' => 'MEDIA', 'color' => '#22d3ee', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
+            'Design & Technology'   => ['code' => 'D&T',   'color' => '#94a3b8', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
+            'Foreign Language (Japanese)' => ['code' => 'JAP', 'color' => '#fda4af', 'cat' => 'basket', 'label' => 'Basket Subjects',       'periods' => 3],
+            'Foreign Language (French)'   => ['code' => 'FRE', 'color' => '#fda4af', 'cat' => 'basket', 'label' => 'Basket Subjects',       'periods' => 3],
+            'Foreign Language (Hindi)'    => ['code' => 'HIN-L', 'color' => '#fda4af', 'cat' => 'basket', 'label' => 'Basket Subjects',       'periods' => 3],
+            'Foreign Language (Arabic)'   => ['code' => 'ARA', 'color' => '#fda4af', 'cat' => 'basket', 'label' => 'Basket Subjects',       'periods' => 3],
+            'Foreign Language (Chinese)'  => ['code' => 'CHI', 'color' => '#fda4af', 'cat' => 'basket', 'label' => 'Basket Subjects',       'periods' => 3],
+            'Foreign Language (Korean)'   => ['code' => 'KOR', 'color' => '#fda4af', 'cat' => 'basket', 'label' => 'Basket Subjects',       'periods' => 3],
+            'Foreign Language (German)'   => ['code' => 'GER', 'color' => '#fda4af', 'cat' => 'basket', 'label' => 'Basket Subjects',       'periods' => 3],
 
             // ===== A/L SCIENCE STREAM =====
             'Biology'               => ['code' => 'BIO',   'color' => '#86efac', 'cat' => 'al_science',  'label' => 'A/L Science',           'periods' => 8],
             'Physics'               => ['code' => 'PHY',   'color' => '#60a5fa', 'cat' => 'al_science',  'label' => 'A/L Science',           'periods' => 8],
             'Chemistry'             => ['code' => 'CHEM',  'color' => '#34d399', 'cat' => 'al_science',  'label' => 'A/L Science',           'periods' => 8],
             'Combined Mathematics'  => ['code' => 'CMATH', 'color' => '#818cf8', 'cat' => 'al_science',  'label' => 'A/L Science',           'periods' => 8],
+            'Agricultural Science'  => ['code' => 'AGRISCI', 'color' => '#bef264', 'cat' => 'al_science', 'label' => 'A/L Science',          'periods' => 8],
 
             // ===== A/L ARTS STREAM =====
-            'Sinhala Literature'    => ['code' => 'SINLIT','color' => '#fca5a5', 'cat' => 'al_arts',     'label' => 'A/L Arts',               'periods' => 8],
             'Political Science'     => ['code' => 'POLS',  'color' => '#c084fc', 'cat' => 'al_arts',     'label' => 'A/L Arts',               'periods' => 8],
+            'Logic & Scientific Method' => ['code' => 'LOGIC', 'color' => '#e879f9', 'cat' => 'al_arts', 'label' => 'A/L Arts',               'periods' => 8],
+            'Buddhist Civilization' => ['code' => 'BUDCIV', 'color' => '#fcd34d', 'cat' => 'al_arts',    'label' => 'A/L Arts',               'periods' => 8],
+            'Hindu Civilization'    => ['code' => 'HINCIV', 'color' => '#d97706', 'cat' => 'al_arts',    'label' => 'A/L Arts',               'periods' => 8],
+            'Islamic Civilization'  => ['code' => 'ISLCIV', 'color' => '#10b981', 'cat' => 'al_arts',    'label' => 'A/L Arts',               'periods' => 8],
+            'Christian Civilization'=> ['code' => 'CHRCIV', 'color' => '#fbbf24', 'cat' => 'al_arts',    'label' => 'A/L Arts',               'periods' => 8],
+            'English Literature'    => ['code' => 'ENGLIT', 'color' => '#cbd5e1', 'cat' => 'al_arts',    'label' => 'A/L Arts',               'periods' => 8],
+            'Geography (A/L)'       => ['code' => 'GEO-A',  'color' => '#d8b4fe', 'cat' => 'al_arts',    'label' => 'A/L Arts',               'periods' => 8],
+            'Communication & Media Studies' => ['code' => 'MEDIA-A', 'color' => '#22d3ee', 'cat' => 'al_arts', 'label' => 'A/L Arts',          'periods' => 8],
 
             // ===== A/L COMMERCE STREAM =====
             'Economics'             => ['code' => 'ECON',  'color' => '#fb923c', 'cat' => 'al_commerce', 'label' => 'A/L Commerce',           'periods' => 8],
             'Business Studies'      => ['code' => 'BS',    'color' => '#f97316', 'cat' => 'al_commerce', 'label' => 'A/L Commerce',           'periods' => 8],
             'Accounting'            => ['code' => 'ACC',   'color' => '#ea580c', 'cat' => 'al_commerce', 'label' => 'A/L Commerce',           'periods' => 8],
+            'Business Statistics'   => ['code' => 'BSTAT', 'color' => '#fdba74', 'cat' => 'al_commerce', 'label' => 'A/L Commerce',           'periods' => 8],
+
+            // ===== A/L TECHNOLOGY STREAM =====
+            'Engineering Technology'=> ['code' => 'ET',    'color' => '#64748b', 'cat' => 'al_tech',     'label' => 'A/L Technology',         'periods' => 8],
+            'Biosystems Technology' => ['code' => 'BST',   'color' => '#4d7c0f', 'cat' => 'al_tech',     'label' => 'A/L Technology',         'periods' => 8],
+            'Science for Technology'=> ['code' => 'SFT',   'color' => '#0f766e', 'cat' => 'al_tech',     'label' => 'A/L Technology',         'periods' => 8],
 
             // ===== A/L COMMON =====
             'General English'       => ['code' => 'GENG',  'color' => '#94a3b8', 'cat' => 'al_common',  'label' => 'A/L Common',             'periods' => 4],
+            'General Info. Tech'    => ['code' => 'GIT',   'color' => '#cbd5e1', 'cat' => 'al_common',  'label' => 'A/L Common',             'periods' => 2],
         ];
 
         $models = [];
@@ -204,38 +249,38 @@ class RealSchoolSeeder extends Seeder
     {
         $staff = [
             ['Ven. Sumanasara Thero',      ['Buddhism', 'Sinhala Language'],                            'Religious Instructor', '3-I'],
-            ['Mr. Anura Perera',           ['Mathematics', 'Combined Mathematics'],                     'Teacher',              '2-I'],
-            ['Mrs. Kumari Silva',          ['Mathematics', 'Science'],                                  'Teacher',              '2-II'],
-            ['Mr. Nimal Bandara',          ['Mathematics'],                                             'Teacher',              '2-II'],
-            ['Mrs. Chandrika Jayasuriya',  ['Sinhala Language', 'History'],                             'Teacher',              '2-I'],
+            ['Mr. Anura Perera',           ['Mathematics', 'Combined Mathematics', 'Mathematics (Primary)'], 'Teacher',     '2-I'],
+            ['Mrs. Kumari Silva',          ['Mathematics', 'Science', 'Environmental Studies'],          'Teacher',              '2-II'],
+            ['Mr. Nimal Bandara',          ['Mathematics', 'Mathematics (Primary)'],                    'Teacher',              '2-II'],
+            ['Mrs. Chandrika Jayasuriya',  ['Sinhala Language', 'History', 'Sinhala Language (Primary)'], 'Teacher',         '2-I'],
             ['Mr. Mahinda Fernando',       ['Sinhala Language', 'Geography'],                            'Teacher',              '2-II'],
-            ['Dr. Asanka Weerasinghe',     ['Science', 'Biology', 'Chemistry'],                         'Teacher',              'Class 1'],
-            ['Mr. Thilak Bandara',         ['Science', 'Physics'],                                      'Teacher',              '2-I'],
-            ['Mrs. Priyanka Gamage',       ['Science'],                                                 'Teacher',              '2-II'],
-            ['Ms. Fathima Azwer',          ['English Language', 'General English'],                     'Teacher',              '2-II'],
-            ['Mr. David Colin',            ['English Language', 'General English'],                     'Teacher',              '3-I'],
-            ['Mrs. Padma Herath',          ['Health & Physical Ed.', 'Science'],                        'Teacher',              '2-II'],
-            ['Mr. Dinesh Wickramasinghe',  ['ICT', 'Mathematics'],                                    'Teacher',              '2-I'],
+            ['Dr. Asanka Weerasinghe',     ['Science', 'Biology', 'Chemistry', 'Biosystems Technology'], 'Teacher',         'Class 1'],
+            ['Mr. Thilak Bandara',         ['Science', 'Physics', 'Science for Technology'],             'Teacher',              '2-I'],
+            ['Mrs. Priyanka Gamage',       ['Science', 'Environmental Studies'],                         'Teacher',              '2-II'],
+            ['Ms. Fathima Azwer',          ['English Language', 'General English', 'English Language (Primary)'], 'Teacher','2-II'],
+            ['Mr. David Colin',            ['English Language', 'General English', 'English Literature'], 'Teacher',         '3-I'],
+            ['Mrs. Padma Herath',          ['Health & Physical Education', 'Science'],                  'Teacher',              '2-II'],
+            ['Mr. Dinesh Wickramasinghe',  ['ICT', 'Mathematics', 'Computer Awareness'],                 'Teacher',              '2-I'],
             ['Mrs. Ranjani Kumari',        ['History', 'Civic Education'],                              'Teacher',              '2-II'],
-            ['Mr. Selvam Raj',             ['Tamil Language'],                                          'Teacher',              '3-I'],
-            ['Mrs. Nalini Perera',         ['Eastern Music', 'Western Music'],                          'Teacher',              '3-I'],
-            ['Mr. Kasun Dias',             ['Art', 'Dancing'],                                          'Teacher',              '3-I'],
+            ['Mr. Selvam Raj',             ['Tamil Language', 'Tamil Language (Primary)', 'Tamil Literature'], 'Teacher',    '3-I'],
+            ['Mrs. Nalini Perera',         ['Eastern Music', 'Western Music', 'Creative Activities'],   'Teacher',              '3-I'],
+            ['Mr. Kasun Dias',             ['Art', 'Dancing', 'Play Activities'],                       'Teacher',              '3-I'],
             ['Ms. Lakshmi De Silva',       ['Civic Education', 'Geography', 'History'],                 'Teacher',              '2-II'],
             ['Mr. Jerome Peiris',          ['Catholicism', 'English Language'],                         'Teacher',              '3-I'],
-            ['Mrs. Wasana Herath',         ['Agriculture & Food Tech', 'Science'],                      'Teacher',              '2-II'],
+            ['Mrs. Wasana Herath',         ['Agriculture & Food Tech', 'Science', 'Agricultural Science'], 'Teacher',        '2-II'],
             ['Mrs. Sriya Wijesinghe',      ['Home Economics'],                                          'Teacher',              '3-I'],
-            ['Mr. Ruwan Rathnayake',       ['Crafts', 'Art'],                                           'Teacher',              '3-II'],
-            ['Mrs. Dilrukshi Karunaratne', ['Drama & Theatre', 'Dancing'],                              'Teacher',              '3-I'],
-            ['Mr. Harsha Samarasinghe',    ['Business & Accounting', 'Business Studies'],               'Teacher',              '2-I'],
+            ['Mr. Ruwan Rathnayake',       ['Crafts', 'Art', 'Design & Technology'],                    'Teacher',              '3-II'],
+            ['Mrs. Dilrukshi Karunaratne', ['Drama & Theatre', 'Dancing', 'Play Activities'],           'Teacher',              '3-I'],
+            ['Mr. Harsha Samarasinghe',    ['Business & Accounting Studies', 'Business Studies'],       'Teacher',              '2-I'],
             ['Mrs. Manel Jayawardena',     ['Economics', 'Accounting'],                                 'Teacher',              '2-I'],
-            ['Mr. Prasanna Dissanayake',   ['Political Science', 'History'],                            'Teacher',              '2-II'],
+            ['Mr. Prasanna Dissanayake',   ['Political Science', 'History', 'Logic & Scientific Method'], 'Teacher',        '2-II'],
             ['Mrs. Anusha Gunasekara',     ['Sinhala Literature', 'Sinhala Language'],                  'Teacher',              '2-I'],
             ['Mr. Sampath Ekanayake',      ['Biology', 'Science'],                                      'Teacher',              '2-I'],
             ['Mrs. Renuka Wijesekara',     ['Chemistry', 'Science'],                                    'Teacher',              '2-II'],
-            ['Mr. Chaminda Rajapaksha',    ['Physics', 'Mathematics'],                                  'Teacher',              '2-I'],
+            ['Mr. Chaminda Rajapaksha',    ['Physics', 'Mathematics', 'Engineering Technology'],        'Teacher',              '2-I'],
             // Additional teachers for better coverage
-            ['Mrs. Nimali Pathirana',      ['Buddhism', 'History'],                                     'Teacher',              '2-II'],
-            ['Mr. Ajith Kumara',           ['Geography', 'Civic Education'],                            'Teacher',              '2-II'],
+            ['Mrs. Nimali Pathirana',      ['Buddhism', 'Buddhist Civilization', 'History'],             'Teacher',              '2-II'],
+            ['Mr. Ajith Kumara',           ['Geography (A/L)', 'Geography', 'Civic Education'],          'Teacher',              '2-II'],
             ['Mrs. Sandya Perera',         ['English Language'],                                         'Teacher',              '3-I'],
             ['Mr. Lalith Gamage',          ['Mathematics', 'ICT'],                                      'Teacher',              '2-I'],
             ['Mrs. Pushpa Kumari',         ['Home Economics', 'Agriculture & Food Tech'],               'Teacher',              '3-I'],
@@ -295,9 +340,9 @@ class RealSchoolSeeder extends Seeder
         ];
 
         // ALL basket subjects — registered in grade_subject pivot for workload visibility
-        $allBasket1 = ['Geography' => 3, 'Civic Education' => 3, 'Tamil Language' => 3, 'Business & Accounting' => 3];
+        $allBasket1 = ['Geography' => 3, 'Civic Education' => 3, 'Tamil Language' => 3, 'Business & Accounting Studies' => 3];
         $allBasket2 = ['Eastern Music' => 3, 'Western Music' => 3, 'Art' => 3, 'Dancing' => 3, 'Drama & Theatre' => 3];
-        $allBasket3 = ['ICT' => 3, 'Health & Physical Ed.' => 3, 'Agriculture & Food Tech' => 3, 'Home Economics' => 3, 'Crafts' => 3];
+        $allBasket3 = ['ICT' => 3, 'Health & Physical Education' => 3, 'Agriculture & Food Tech' => 3, 'Home Economics' => 3, 'Design & Technology' => 3];
 
         // Register ALL subjects (core + all baskets) in grade_subject pivot
         $allSubjects = array_merge($coreSubjects, $allBasket1, $allBasket2, $allBasket3);
@@ -315,8 +360,8 @@ class RealSchoolSeeder extends Seeder
         // Class C: Business & Accounting + Dancing + Agriculture
         $basketPerClass = [
             'A' => ['Geography', 'Art', 'ICT'],
-            'B' => ['Civic Education', 'Eastern Music', 'Health & Physical Ed.'],
-            'C' => ['Business & Accounting', 'Dancing', 'Agriculture & Food Tech'],
+            'B' => ['Civic Education', 'Eastern Music', 'Health & Physical Education'],
+            'C' => ['Business & Accounting Studies', 'Dancing', 'Agriculture & Food Tech'],
         ];
 
         // Assign core subjects to ALL classes
@@ -345,7 +390,7 @@ class RealSchoolSeeder extends Seeder
         }
     }
 
-    private function assignAlCurriculum($grade, $sciClass, $artsClass, $commClass, $subjects, $teachers): void
+    private function assignAlCurriculum($grade, $sciClass, $artsClass, $commClass, $techClass, $subjects, $teachers): void
     {
         $streams = [
             'science' => [
@@ -359,6 +404,10 @@ class RealSchoolSeeder extends Seeder
             'commerce' => [
                 'class'    => $commClass,
                 'subjects' => ['Business Studies' => 8, 'Economics' => 8, 'Accounting' => 8, 'General English' => 4],
+            ],
+            'tech' => [
+                'class'    => $techClass,
+                'subjects' => ['Engineering Technology' => 8, 'Science for Technology' => 8, 'Biosystems Technology' => 8, 'General English' => 4],
             ],
         ];
 
@@ -454,6 +503,39 @@ class RealSchoolSeeder extends Seeder
         }
 
         echo "Students seeded: {$idx}" . PHP_EOL;
+    }
+
+    private function assignPrimaryCurriculum($grade, $classes, $subjects, $teachers): void
+    {
+        $primary = [
+            'Mathematics (Primary)' => 5,
+            'Sinhala Language (Primary)' => 5,
+            'Tamil Language (Primary)' => 5,
+            'English Language (Primary)' => 5,
+            'Environmental Studies' => 5,
+            'Religion (Primary)' => 2,
+            'Play Activities' => 3,
+            'Creative Activities' => 3,
+            'Life Skills' => 3,
+            'Computer Awareness' => 2,
+        ];
+
+        foreach ($primary as $subName => $periods) {
+            $sub = $subjects[$subName] ?? null;
+            if (!$sub) continue;
+
+            $grade->subjects()->syncWithoutDetaching([
+                $sub->id => ['periods_per_week' => $periods, 'is_mandatory' => true]
+            ]);
+
+            foreach ($classes as $cls) {
+                // In primary, usually one teacher teaches many subjects, but for this system we verify subject coverage
+                $teacher = $this->findTeacher($subName, $teachers);
+                if ($teacher) {
+                    $this->createAllocation($cls, $sub, $teacher['model'], $grade);
+                }
+            }
+        }
     }
 
     private function findTeacher(string $subjectName, array $teachersList): ?array

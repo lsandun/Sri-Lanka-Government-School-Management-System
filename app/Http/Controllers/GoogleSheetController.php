@@ -17,6 +17,7 @@ class GoogleSheetController extends Controller
     {
         return Inertia::render('GoogleSheets/Index', [
             'configs' => GoogleSheetConfig::orderByDesc('updated_at')->get(),
+            'subjects' => Subject::orderBy('name')->pluck('name'),
         ]);
     }
 
