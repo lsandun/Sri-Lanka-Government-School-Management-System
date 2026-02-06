@@ -106,6 +106,85 @@ const updateEmail = () => {
     });
 };
 
+// Database and System Management Logic
+const confirmationModal = ref({
+    show: false,
+    type: '', // 'restore' | 'reset'
+    title: '',
+    message: '',
+    confirmButtonText: '',
+    confirmButtonClass: '',
+});
+
+const dataForm = useForm({
+    backup_file: null,
+    admin_password: '',
+});
+
+const onBackupFileChange = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+        dataForm.backup_file = file;
+    } else {
+        dataForm.backup_file = null;
+    }
+};
+
+const initiateRestore = () => {
+    if (!dataForm.backup_file) {
+        alert('Please select a backup file first.');
+        return;
+    }
+    confirmationModal.value = {
+        show: true,
+        type: 'restore',
+        title: 'Confirm Database Restore',
+        message: 'Are you sure you want to restore this database? All current data will be replaced. Please enter your admin password to confirm.',
+        confirmButtonText: 'Confirm Restore',
+        confirmButtonClass: 'bg-red-600 hover:bg-red-500',
+    };
+};
+
+const initiateReset = () => {
+    confirmationModal.value = {
+        show: true,
+        type: 'reset',
+        title: 'Confirm System Reset',
+        message: 'Are you sure you want to reset the system to factory defaults? THIS WILL DELETE ALL DATA and log you out. This action cannot be undone.',
+        confirmButtonText: 'Reset System',
+        confirmButtonClass: 'bg-red-700 hover:bg-red-600',
+    };
+};
+
+const submitConfirmation = () => {
+    if (confirmationModal.value.type === 'restore') {
+        dataForm.post(route('backup.restore'), {
+            preserveScroll: true,
+            onSuccess: () => {
+                confirmationModal.value.show = false;
+                dataForm.reset();
+                alert('Database restored successfully! The page will now reload.');
+                window.location.reload();
+            },
+            onError: () => {
+                dataForm.reset('admin_password');
+            }
+        });
+    } else if (confirmationModal.value.type === 'reset') {
+        dataForm.post(route('backup.reset'), {
+            preserveScroll: true,
+            onSuccess: () => {
+                 // The backend returns an Inertia location redirect, so this might not even be reached 
+                 // if the redirect happens first. But just in case:
+                 window.location.href = '/login';
+            },
+            onError: () => {
+                 dataForm.reset('admin_password');
+            }
+        });
+    }
+};
+
 // Remove Logo Function
 const removeLogo = () => {
     if (confirm('Are you sure you want to remove the logo?')) {
@@ -475,6 +554,10 @@ const submit = () => {
                             <button @click="activeTab = 'email'" :class="{'bg-[#eaf4eb] text-[#2c5f2d] ring-1 ring-[#2c5f2d]/20': activeTab === 'email', 'text-gray-600 hover:bg-gray-50': activeTab !== 'email'}" class="w-full flex items-center px-4 py-3 rounded-lg transition-colors text-left font-medium">
                                 <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
                                 Email Configuration
+                            </button>
+                            <button @click="activeTab = 'data'" :class="{'bg-[#eaf4eb] text-[#2c5f2d] ring-1 ring-[#2c5f2d]/20': activeTab === 'data', 'text-gray-600 hover:bg-gray-50': activeTab !== 'data'}" class="w-full flex items-center px-4 py-3 rounded-lg transition-colors text-left font-medium">
+                                <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4"></path></svg>
+                                Data Management
                             </button>
                         </nav>
                     </div>
@@ -1013,6 +1096,129 @@ const submit = () => {
                                     Save Email Settings
                                 </button>
                             </form>
+                        </div>
+                    </div>
+
+                    <!-- Data Management Tab -->
+                     <div v-if="activeTab === 'data'" class="bg-white shadow-sm sm:rounded-xl overflow-hidden border border-gray-100">
+                        <div class="px-8 py-6 border-b border-gray-100 bg-gray-50/30">
+                            <h3 class="text-lg font-bold text-gray-900">Data Management</h3>
+                            <p class="text-sm text-gray-500 mt-1">Backup and restore system database.</p>
+                        </div>
+                        <div class="p-8 space-y-8">
+                            
+                            <!-- Download Backup -->
+                            <div class="bg-blue-50 rounded-xl p-6 border border-blue-100 flexitems-start md:flex-row md:items-center justify-between gap-4">
+                                <div>
+                                    <h4 class="text-blue-900 font-bold mb-1">Backup Database</h4>
+                                    <p class="text-sm text-blue-700">Download a full backup of the system database. Keep this safe.</p>
+                                </div>
+                                <a :href="route('backup.download')" class="whitespace-nowrap inline-flex items-center px-4 py-2 bg-blue-600 border border-transparent rounded-lg font-semibold text-xs text-white uppercase tracking-widest hover:bg-blue-700 focus:outline-none focus:border-blue-700 focus:ring focus:ring-blue-200 active:bg-blue-600 disabled:opacity-25 transition">
+                                    <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                                    Download Backup
+                                </a>
+                            </div>
+
+                            <hr class="border-gray-100">
+
+                            <!-- Restore Database -->
+                            <div>
+                                <h4 class="text-gray-900 font-bold mb-3">Restore Database</h4>
+                                <div class="bg-red-50 rounded-xl p-6 border border-red-100">
+                                    <div class="flex items-start gap-4 mb-6">
+                                        <div class="p-3 bg-red-100 rounded-full text-red-600 shrink-0">
+                                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                                        </div>
+                                        <div>
+                                            <h5 class="text-red-900 font-bold text-sm uppercase tracking-wide mb-1">Danger Zone</h5>
+                                            <p class="text-sm text-red-700 leading-relaxed">
+                                                Restoring a database will <strong>permanently overwrite</strong> all current system data (students, teachers, settings, etc.). 
+                                                This action cannot be undone automatically, although a safety file will be created on the server.
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    <div class="bg-white p-4 rounded-lg border border-red-200 shadow-sm">
+                                        <label class="block text-sm font-bold text-gray-700 mb-2">Upload Backup File (.sqlite)</label>
+                                        <div class="flex flex-col sm:flex-row gap-3">
+                                            <input type="file" @change="onBackupFileChange" accept=".sqlite" class="block w-full text-sm text-gray-500
+                                                file:mr-4 file:py-2 file:px-4
+                                                file:rounded-lg file:border-0
+                                                file:text-sm file:font-semibold
+                                                file:bg-red-50 file:text-red-700
+                                                hover:file:bg-red-100 cursor-pointer
+                                            "/>
+                                            <button @click="initiateRestore" type="button" class="whitespace-nowrap inline-flex items-center px-4 py-2 bg-red-600 border border-transparent rounded-lg font-semibold text-xs text-white uppercase tracking-widest hover:bg-red-700 focus:outline-none focus:border-red-700 focus:ring focus:ring-red-200 active:bg-red-600 disabled:opacity-25 transition">
+                                                Restore Database
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <hr class="border-gray-100">
+
+                            <!-- System Reset -->
+                             <div>
+                                <h4 class="text-gray-900 font-bold mb-3">System Reset</h4>
+                                <div class="bg-gray-50 rounded-xl p-6 border border-gray-200">
+                                    <div class="flex items-start justify-between gap-4">
+                                        <div>
+                                            <h5 class="text-gray-900 font-bold text-sm uppercase tracking-wide mb-1">Factory Reset</h5>
+                                            <p class="text-sm text-gray-600 leading-relaxed max-w-2xl">
+                                                This will <strong>delete all data</strong> and revert the system to its initial fresh state (default admin credentials, no students/teachers). 
+                                                Use this only if you want to start completely fresh.
+                                            </p>
+                                        </div>
+                                        <button @click="initiateReset" type="button" class="shrink-0 inline-flex items-center px-4 py-2 bg-gray-800 border border-transparent rounded-lg font-semibold text-xs text-white uppercase tracking-widest hover:bg-gray-700 focus:outline-none focus:ring focus:ring-gray-300 transition">
+                                            Reset System
+                                        </button>
+                                    </div>
+                                </div>
+                             </div>
+
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Confirmation Modal -->
+        <div v-if="confirmationModal.show" class="fixed inset-0 z-[110] overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+            <div class="fixed inset-0 bg-gray-900 bg-opacity-75 transition-opacity backdrop-blur-sm"></div>
+
+            <div class="flex min-h-full items-center justify-center p-4 text-center sm:p-0">
+                <div class="relative transform overflow-hidden rounded-lg bg-white text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-md border border-red-200">
+                    <div class="bg-white px-4 pb-4 pt-5 sm:p-6 sm:pb-4">
+                        <div class="sm:flex sm:items-start">
+                            <div class="mx-auto flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-red-100 sm:mx-0 sm:h-10 sm:w-10">
+                                <svg class="h-6 w-6 text-red-600" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+                                </svg>
+                            </div>
+                            <div class="mt-3 text-center sm:ml-4 sm:mt-0 sm:text-left">
+                                <h3 class="text-base font-semibold leading-6 text-gray-900" id="modal-title">{{ confirmationModal.title }}</h3>
+                                <div class="mt-2">
+                                    <p class="text-sm text-gray-500">
+                                        {{ confirmationModal.message }}
+                                    </p>
+                                </div>
+                                <div class="mt-4">
+                                     <form @submit.prevent="submitConfirmation">
+                                        <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Admin Password</label>
+                                        <input v-model="dataForm.admin_password" type="password" class="w-full rounded-lg border-gray-300 focus:border-red-500 focus:ring-red-500 shadow-sm" placeholder="Enter password to confirm" required ref="passwordInput">
+                                        <div v-if="dataForm.errors.admin_password" class="text-red-500 text-xs mt-1">{{ dataForm.errors.admin_password }}</div>
+                                        <div v-if="dataForm.errors.backup_file" class="text-red-500 text-xs mt-1">{{ dataForm.errors.backup_file }}</div>
+                                        
+                                        <div class="mt-5 sm:flex sm:flex-row-reverse gap-2">
+                                            <button type="submit" :disabled="dataForm.processing" class="inline-flex w-full justify-center rounded-md px-3 py-2 text-sm font-semibold text-white shadow-sm sm:w-auto disabled:opacity-50" :class="confirmationModal.confirmButtonClass">
+                                                {{ dataForm.processing ? 'Processing...' : confirmationModal.confirmButtonText }}
+                                            </button>
+                                            <button type="button" @click="confirmationModal.show = false; dataForm.reset();" class="mt-3 inline-flex w-full justify-center rounded-md bg-white px-3 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 sm:mt-0 sm:w-auto">Cancel</button>
+                                        </div>
+                                     </form>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>

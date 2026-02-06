@@ -143,6 +143,7 @@ Route::middleware(['auth'])->group(function () {
     Route::middleware('admin')->group(function () {
         Route::get('/backup/download', [BackupController::class, 'download'])->name('backup.download');
         Route::post('/backup/restore', [BackupController::class, 'restore'])->name('backup.restore');
+        Route::post('/backup/reset', [BackupController::class, 'reset'])->name('backup.reset');
     });
 
     // ============ SETTINGS (Admin Only) ============
