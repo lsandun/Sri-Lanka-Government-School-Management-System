@@ -15,16 +15,19 @@ class DashboardController extends Controller
 {
     public function index()
     {
-        $totalStudents = Student::where('status', 'Active')->count();
-        $totalTeachers = Teacher::where('status', 'Active')->count();
-        $totalClasses = SchoolClass::count();
-        $totalGrades = Grade::count();
-
-        // Get active grades from settings (value is auto-cast to array by model)
+        // Get active grades from settings first (value is auto-cast to array by model)
         $activeGrades = SystemSetting::where('key', 'active_grades')->value('value');
         if (!$activeGrades || !is_array($activeGrades)) {
             $activeGrades = range(1, 13); // Default to all grades
         }
+
+        // Count students only from active grades
+        $totalStudents = Student::where('status', 'Active')
+            ->whereIn('grade', $activeGrades)
+            ->count();
+        $totalTeachers = Teacher::where('status', 'Active')->count();
+        $totalClasses = SchoolClass::count();
+        $totalGrades = count($activeGrades); // Count of active grades, not all grades
 
         // Students by grade - only show active grades
         $studentsByGrade = Student::where('status', 'Active')
@@ -42,8 +45,9 @@ class DashboardController extends Controller
             ->get()
             ->pluck('count', 'designation');
 
-        // Recent admissions (last 30 days)
+        // Recent admissions (last 30 days) - only from active grades
         $recentAdmissions = Student::where('status', 'Active')
+            ->whereIn('grade', $activeGrades)
             ->where('created_at', '>=', now()->subDays(30))
             ->count();
 
