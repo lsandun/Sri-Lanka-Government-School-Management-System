@@ -403,8 +403,10 @@ class RealSchoolSeeder extends Seeder
             // Ministry standard: Religion 2, First Lang 5, English 5, Math 5,
             // Science 5, History 2, Geography 2, Civic Ed 2,
             // Applied Technical Skill 3, Aesthetic 3, Second Lang 2, Health & PE 2
-            // + Library 1, Non-Allocated 1/0 = 40 total
-            $mandatorySubjects = [
+            // + Library 1, Non-Allocated 1 = 40 total
+
+            // Core subjects assigned to ALL classes (same subject, same periods)
+            $coreSubjects = [
                 'Buddhism'                    => 2,
                 'Sinhala Language'            => 5,
                 'English Language'            => 5,
@@ -413,16 +415,30 @@ class RealSchoolSeeder extends Seeder
                 'History'                     => 2,
                 'Geography'                   => 2,
                 'Civic Education'             => 2,
-                'Design & Technology'         => 3,  // Applied Technical Skill
-                'Art'                         => 3,  // Aesthetic
                 'Tamil Language'              => 2,  // Second Language
                 'Health & Physical Education' => 2,
                 'Library (Secondary)'         => 1,  // Library period
             ];
-            // Total: 2+5+5+5+5+2+2+2+3+3+2+2+1 = 39 (+1 Non-Allocated = 40)
+            // Subtotal: 2+5+5+5+5+2+2+2+2+2+1 = 33
 
-            // Register in grade_subject pivot
-            foreach ($mandatorySubjects as $subName => $periods) {
+            // Aesthetic subjects (3 periods) - each class picks ONE
+            // Music (Eastern/Western), Art, Dancing, Drama & Theatre
+            $aestheticSubjects = [
+                'Eastern Music', 'Western Music', 'Art', 'Dancing', 'Drama & Theatre',
+            ];
+
+            // Applied Technical Skill subjects (3 periods) - each class picks ONE
+            // Design & Technology, Home Economics, Agriculture & Food Tech
+            $technicalSubjects = [
+                'Design & Technology', 'Home Economics', 'Agriculture & Food Tech',
+            ];
+
+            // Per-class selections for variety
+            $aestheticPerClass = ['A' => 'Art', 'B' => 'Eastern Music', 'C' => 'Dancing'];
+            $technicalPerClass = ['A' => 'Design & Technology', 'B' => 'Home Economics', 'C' => 'Agriculture & Food Tech'];
+
+            // Register ALL core subjects in grade_subject pivot
+            foreach ($coreSubjects as $subName => $periods) {
                 $subject = $subjects[$subName] ?? null;
                 if (!$subject) continue;
                 $grade->subjects()->syncWithoutDetaching([
@@ -430,8 +446,26 @@ class RealSchoolSeeder extends Seeder
                 ]);
             }
 
-            // Assign ALL mandatory subjects to ALL classes
-            foreach ($mandatorySubjects as $subName => $periods) {
+            // Register ALL aesthetic options in grade_subject pivot (for workload visibility)
+            foreach ($aestheticSubjects as $subName) {
+                $subject = $subjects[$subName] ?? null;
+                if (!$subject) continue;
+                $grade->subjects()->syncWithoutDetaching([
+                    $subject->id => ['periods_per_week' => 3, 'is_mandatory' => true]
+                ]);
+            }
+
+            // Register ALL technical options in grade_subject pivot
+            foreach ($technicalSubjects as $subName) {
+                $subject = $subjects[$subName] ?? null;
+                if (!$subject) continue;
+                $grade->subjects()->syncWithoutDetaching([
+                    $subject->id => ['periods_per_week' => 3, 'is_mandatory' => true]
+                ]);
+            }
+
+            // Assign core subjects to ALL classes
+            foreach ($coreSubjects as $subName => $periods) {
                 $subject = $subjects[$subName] ?? null;
                 if (!$subject) continue;
                 foreach ($classes as $section => $cls) {
@@ -441,6 +475,29 @@ class RealSchoolSeeder extends Seeder
                     }
                 }
             }
+
+            // Assign per-class aesthetic subject (ONE per class, 3 periods)
+            foreach ($classes as $section => $cls) {
+                $aestheticName = $aestheticPerClass[$section] ?? $aestheticPerClass['A'];
+                $subject = $subjects[$aestheticName] ?? null;
+                if (!$subject) continue;
+                $teacher = $this->findTeacher($aestheticName, $teachers);
+                if ($teacher) {
+                    $this->createAllocation($cls, $subject, $teacher['model'], $grade);
+                }
+            }
+
+            // Assign per-class technical subject (ONE per class, 3 periods)
+            foreach ($classes as $section => $cls) {
+                $technicalName = $technicalPerClass[$section] ?? $technicalPerClass['A'];
+                $subject = $subjects[$technicalName] ?? null;
+                if (!$subject) continue;
+                $teacher = $this->findTeacher($technicalName, $teachers);
+                if ($teacher) {
+                    $this->createAllocation($cls, $subject, $teacher['model'], $grade);
+                }
+            }
+            // Total per class: 33 (core) + 3 (aesthetic) + 3 (technical) = 39 (+1 Non-Allocated = 40)
         } else {
             // GRADES 10-11: Core subjects + 3 Basket subjects per class
             // Ministry standard: Religion 2, First Lang 5, English 5, Math 6,
