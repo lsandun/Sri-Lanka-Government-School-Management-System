@@ -215,6 +215,7 @@ class RealSchoolSeeder extends Seeder
             'English Language'      => ['code' => 'ENG',   'color' => '#cbd5e1', 'cat' => 'core',     'label' => 'Core Subjects',            'periods' => 4],
             'History'               => ['code' => 'HIS',   'color' => '#fdba74', 'cat' => 'core',     'label' => 'Core Subjects',            'periods' => 2],
             'Library (Secondary)'   => ['code' => 'LIB-S', 'color' => '#a7f3d0', 'cat' => 'core',    'label' => 'Core Subjects',            'periods' => 1],
+            'PTS'                   => ['code' => 'PTS',   'color' => '#94a3b8', 'cat' => 'core',     'label' => 'Core Subjects',            'periods' => 3],
 
             // ===== O/L BASKET SUBJECTS =====
             // BASKET I (කූඩය I) - Social Sciences / Humanities
@@ -328,7 +329,7 @@ class RealSchoolSeeder extends Seeder
             ['Mr. Jerome Peiris',          ['Catholicism', 'English Language'],                         'Teacher',              '3-I'],
             ['Mrs. Wasana Herath',         ['Agriculture & Food Tech', 'Science', 'Agricultural Science'], 'Teacher',        '2-II'],
             ['Mrs. Sriya Wijesinghe',      ['Home Economics'],                                          'Teacher',              '3-I'],
-            ['Mr. Ruwan Rathnayake',       ['Crafts', 'Art', 'Design & Technology'],                    'Teacher',              '3-II'],
+            ['Mr. Ruwan Rathnayake',       ['Crafts', 'Art', 'Design & Technology', 'PTS'],             'Teacher',              '3-II'],
             ['Mrs. Dilrukshi Karunaratne', ['Drama & Theatre', 'Dancing', 'Play Activities'],           'Teacher',              '3-I'],
             ['Mr. Harsha Samarasinghe',    ['Business & Accounting Studies', 'Business Studies'],       'Teacher',              '2-I'],
             ['Mrs. Manel Jayawardena',     ['Economics', 'Accounting'],                                 'Teacher',              '2-I'],
@@ -405,37 +406,31 @@ class RealSchoolSeeder extends Seeder
             // Applied Technical Skill 3, Aesthetic 3, Second Lang 2, Health & PE 2
             // + Library 1, Non-Allocated 1 = 40 total
 
-            // Core subjects assigned to ALL classes (same subject, same periods)
+            // 11 core/mandatory subjects assigned to ALL classes
             $coreSubjects = [
-                'Buddhism'                    => 2,
-                'Sinhala Language'            => 5,
-                'English Language'            => 5,
-                'Mathematics'                 => 5,
-                'Science'                     => 5,
-                'History'                     => 2,
-                'Geography'                   => 2,
-                'Civic Education'             => 2,
-                'Tamil Language'              => 2,  // Second Language
-                'Health & Physical Education' => 2,
+                'Buddhism'                    => 2,  // 1. Religion
+                'Sinhala Language'            => 5,  // 2. First Language
+                'English Language'            => 5,  // 3. English
+                'Mathematics'                 => 5,  // 4. Mathematics
+                'Science'                     => 5,  // 5. Science & Technology
+                'History'                     => 2,  // 6. History
+                'Geography'                   => 2,  // 7. Geography
+                'Civic Education'             => 2,  // 8. Citizenship Education
+                'PTS'                         => 3,  // 9. Practical Technical Skills
+                'Tamil Language'              => 2,  // 10. Second Language
+                'Health & Physical Education' => 2,  // 11. Health & PE
                 'Library (Secondary)'         => 1,  // Library period
             ];
-            // Subtotal: 2+5+5+5+5+2+2+2+2+2+1 = 33
+            // Subtotal: 2+5+5+5+5+2+2+2+3+2+2+1 = 36
 
             // Aesthetic subjects (3 periods) - each class picks ONE
-            // Music (Eastern/Western), Art, Dancing, Drama & Theatre
+            // This is a GROUP like baskets in 10-11
             $aestheticSubjects = [
                 'Eastern Music', 'Western Music', 'Art', 'Dancing', 'Drama & Theatre',
             ];
 
-            // Applied Technical Skill subjects (3 periods) - each class picks ONE
-            // Design & Technology, Home Economics, Agriculture & Food Tech
-            $technicalSubjects = [
-                'Design & Technology', 'Home Economics', 'Agriculture & Food Tech',
-            ];
-
-            // Per-class selections for variety
+            // Per-class aesthetic selections for variety
             $aestheticPerClass = ['A' => 'Art', 'B' => 'Eastern Music', 'C' => 'Dancing'];
-            $technicalPerClass = ['A' => 'Design & Technology', 'B' => 'Home Economics', 'C' => 'Agriculture & Food Tech'];
 
             // Register ALL core subjects in grade_subject pivot
             foreach ($coreSubjects as $subName => $periods) {
@@ -448,15 +443,6 @@ class RealSchoolSeeder extends Seeder
 
             // Register ALL aesthetic options in grade_subject pivot (for workload visibility)
             foreach ($aestheticSubjects as $subName) {
-                $subject = $subjects[$subName] ?? null;
-                if (!$subject) continue;
-                $grade->subjects()->syncWithoutDetaching([
-                    $subject->id => ['periods_per_week' => 3, 'is_mandatory' => true]
-                ]);
-            }
-
-            // Register ALL technical options in grade_subject pivot
-            foreach ($technicalSubjects as $subName) {
                 $subject = $subjects[$subName] ?? null;
                 if (!$subject) continue;
                 $grade->subjects()->syncWithoutDetaching([
@@ -486,18 +472,7 @@ class RealSchoolSeeder extends Seeder
                     $this->createAllocation($cls, $subject, $teacher['model'], $grade);
                 }
             }
-
-            // Assign per-class technical subject (ONE per class, 3 periods)
-            foreach ($classes as $section => $cls) {
-                $technicalName = $technicalPerClass[$section] ?? $technicalPerClass['A'];
-                $subject = $subjects[$technicalName] ?? null;
-                if (!$subject) continue;
-                $teacher = $this->findTeacher($technicalName, $teachers);
-                if ($teacher) {
-                    $this->createAllocation($cls, $subject, $teacher['model'], $grade);
-                }
-            }
-            // Total per class: 33 (core) + 3 (aesthetic) + 3 (technical) = 39 (+1 Non-Allocated = 40)
+            // Total per class: 36 (core) + 3 (aesthetic) = 39 (+1 Non-Allocated = 40)
         } else {
             // GRADES 10-11: Core subjects + 3 Basket subjects per class
             // Ministry standard: Religion 2, First Lang 5, English 5, Math 6,

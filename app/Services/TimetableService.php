@@ -454,25 +454,22 @@ class TimetableService
             return $alloc;
         });
 
-        // For Grades 10-11: Build basket info (which subjects belong to which basket)
+        // Build basket/aesthetic info
         $basketInfo = [];
+        $aestheticInfo = [];
+
         if ($gradeLevel >= 10 && $gradeLevel <= 11) {
+            // Grades 10-11: Build basket info (3 baskets)
             $basketSubjects = Subject::where('category', 'basket')
                 ->whereNotNull('basket_group')
                 ->orderBy('basket_group')
                 ->orderBy('name')
                 ->get(['id', 'name', 'code', 'basket_group', 'category_label']);
 
-            $basketNames = [
-                1 => 'කූඩය I / Basket I',
-                2 => 'කූඩය II / Basket II',
-                3 => 'කූඩය III / Basket III',
-            ];
-
             foreach ([1, 2, 3] as $group) {
                 $subjects = $basketSubjects->where('basket_group', $group)->values();
                 $basketInfo[$group] = [
-                    'name' => $basketNames[$group],
+                    'name' => "Basket {$group}",
                     'group' => $group,
                     'periods' => 3,
                     'subjects' => $subjects->map(fn($s) => [
@@ -482,6 +479,25 @@ class TimetableService
                     ])->toArray(),
                 ];
             }
+        }
+
+        if ($gradeLevel >= 6 && $gradeLevel <= 9) {
+            // Grades 6-9: Build aesthetic info (basket_group 2 = aesthetic subjects)
+            $aestheticSubjects = Subject::where('category', 'basket')
+                ->where('basket_group', 2)
+                ->orderBy('name')
+                ->get(['id', 'name', 'code', 'basket_group']);
+
+            $aestheticInfo = [
+                'name' => 'Aesthetic',
+                'group' => 'aesthetic',
+                'periods' => 3,
+                'subjects' => $aestheticSubjects->map(fn($s) => [
+                    'id' => $s->id,
+                    'name' => $s->name,
+                    'code' => $s->code,
+                ])->toArray(),
+            ];
         }
 
         $mappedEntries = [];
@@ -508,6 +524,7 @@ class TimetableService
             'allocations' => $allocations,
             'grade_level' => $gradeLevel,
             'basket_info' => $basketInfo,
+            'aesthetic_info' => $aestheticInfo,
         ];
     }
 }

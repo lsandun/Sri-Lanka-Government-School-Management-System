@@ -101,8 +101,8 @@ const getMinistryKey = (subjectName, subjectCategory) => {
     // Citizenship Education
     if (['civic', 'citizen'].some(k => name.includes(k))) return subjectCategory === 'basket' ? 'basket' : 'citizenship';
 
-    // Applied Technical Skill / Design & Technology
-    if (['technical', 'design & tech'].some(k => name.includes(k))) return subjectCategory === 'basket' ? 'basket' : 'technical';
+    // Applied Technical Skill / PTS / Design & Technology
+    if (name === 'pts' || ['technical', 'design & tech'].some(k => name.includes(k))) return subjectCategory === 'basket' ? 'basket' : 'technical';
 
     // Aesthetic subjects (Art, Music, Dance, Drama)
     if (['art', 'music', 'dance', 'drama', 'aesthetic'].some(k => name.includes(k))) return subjectCategory === 'basket' ? 'basket' : 'aesthetic';
@@ -157,6 +157,9 @@ const BASKET_NAMES = {
 // Basket info from API (all subjects in each basket)
 const basketInfo = computed(() => props.data?.basket_info || {});
 
+// Aesthetic info from API (all aesthetic subjects for Gr 6-9)
+const aestheticInfo = computed(() => props.data?.aesthetic_info || null);
+
 // Initialize allocs with period counts
 const localAllocations = ref([]);
 
@@ -164,15 +167,19 @@ watch(() => props.data.allocations, (newAllocs) => {
     if (newAllocs) {
         const level = effectiveGradeLevel.value;
         const isBasketGrade = level >= 10 && level <= 11;
+        const isAestheticGrade = level >= 6 && level <= 9;
 
         localAllocations.value = newAllocs.map(a => {
             const isBasketSubject = a.subject_category === 'basket' && isBasketGrade;
-            const ministryPeriods = isBasketSubject ? 3 : getRecommendedPeriods(a.subject?.name || '', a.subject_category || '');
+            // Aesthetic subjects in Gr 6-9: basket_group 2 subjects are aesthetic
+            const isAestheticSubject = a.subject_category === 'basket' && isAestheticGrade && a.basket_group === 2;
+            const ministryPeriods = (isBasketSubject || isAestheticSubject) ? 3 : getRecommendedPeriods(a.subject?.name || '', a.subject_category || '');
             return {
                 ...a,
-                periods: isBasketSubject ? 3 : (a.saved_periods || ministryPeriods),
+                periods: (isBasketSubject || isAestheticSubject) ? 3 : (a.saved_periods || ministryPeriods),
                 ministry_recommended: ministryPeriods,
                 is_basket: isBasketSubject,
+                is_aesthetic: isAestheticSubject,
                 basket_group_num: a.basket_group || null,
             };
         });
@@ -198,7 +205,7 @@ const groupedAllocations = computed(() => {
                     group,
                     name: BASKET_NAMES[group] || { en: `Basket ${group}`, color: 'gray' },
                     allocations: [],
-                    periods: 3, // Ministry standard: each basket = 3 periods
+                    periods: 3,
                     allSubjects: basketInfo.value[group]?.subjects || [],
                 };
             }
@@ -215,25 +222,49 @@ const groupedAllocations = computed(() => {
         return { core: common, alMainSubjects: mainSubjects, hasBaskets: false, isAL: true };
     }
 
-    // For grades 6-9 and primary: All subjects are core/mandatory
+    // For grades 6-9: Separate aesthetic subjects from core
+    if (level >= 6 && level <= 9) {
+        const core = allocs.filter(a => !a.is_aesthetic);
+        const aestheticAllocs = allocs.filter(a => a.is_aesthetic);
+
+        let aestheticGroup = null;
+        if (aestheticAllocs.length > 0) {
+            aestheticGroup = {
+                group: 'aesthetic',
+                name: { en: 'Aesthetic', color: 'pink' },
+                allocations: aestheticAllocs,
+                periods: 3,
+                allSubjects: aestheticInfo.value?.subjects || [],
+            };
+        }
+
+        return { core, aestheticGroup, hasAesthetic: aestheticAllocs.length > 0, hasBaskets: false };
+    }
+
+    // Primary: All subjects are core
     return { core: allocs, basketGroups: [], hasBaskets: false };
 });
 
-// Total periods: for baskets, count each basket group as ONE entry (3 periods)
+// Total periods: for baskets/aesthetic, count group as ONE entry (3 periods)
 const totalPeriodsRequested = computed(() => {
     const level = effectiveGradeLevel.value;
     const allocs = localAllocations.value;
 
     if (level >= 10 && level <= 11) {
-        // Core subjects: sum individually
         const coreTotal = allocs.filter(a => !a.is_basket).reduce((sum, a) => sum + (a.periods || 0), 0);
-        // Basket subjects: each basket group = 3 periods (not each individual subject)
         const basketGroupNums = new Set(allocs.filter(a => a.is_basket).map(a => a.basket_group_num));
         const basketTotal = basketGroupNums.size * 3;
         return coreTotal + basketTotal;
     }
 
-    // For non-basket grades: sum all
+    // For Gr 6-9: aesthetic is a group (count as 3, not individual)
+    if (level >= 6 && level <= 9) {
+        const coreTotal = allocs.filter(a => !a.is_aesthetic).reduce((sum, a) => sum + (a.periods || 0), 0);
+        const hasAesthetic = allocs.some(a => a.is_aesthetic);
+        return coreTotal + (hasAesthetic ? 3 : 0);
+    }
+
+    // For other grades: sum all
     return allocs.reduce((sum, alloc) => sum + (alloc.periods || 0), 0);
 });
 
@@ -388,6 +419,12 @@ const isBasketGrade = computed(() => {
     return level >= 10 && level <= 11;
 });
 
+// Helper: Is this an aesthetic-group grade (6-9)?
+const isAestheticGrade = computed(() => {
+    const level = effectiveGradeLevel.value;
+    return level >= 6 && level <= 9;
+});
+
 // Grid cell border color class
 const getGridCellClass = (entry) => {
     if (!entry) return {};
@@ -400,8 +437,14 @@ const getGridCellClass = (entry) => {
     const cat = entry.subject_category;
     const bg = entry.basket_group;
 
-    // Basket subjects - color by basket group (only in basket grades 10-11)
     const level = effectiveGradeLevel.value;
+
+    // Aesthetic subjects in Gr 6-9 - pink border
+    if (cat === 'basket' && bg === 2 && level >= 6 && level <= 9) {
+        return { 'border-l-pink-500': true };
+    }
+
+    // Basket subjects - color by basket group (only in basket grades 10-11)
     if (cat === 'basket' && bg && level >= 10 && level <= 11) {
         return {
             'border-l-purple-500': bg === 1,
@@ -615,6 +658,61 @@ const autoGenerate = async () => {
                         <hr class="border-gray-200 my-2"/>
                     </template>
 
+                    <!-- ========== AESTHETIC SUBJECT SECTION (Grades 6-9) ========== -->
+                    <template v-if="groupedAllocations.hasAesthetic">
+                        <div class="mb-2">
+                            <div class="text-[10px] font-bold text-pink-700 uppercase tracking-wider mb-1.5 px-1 flex items-center">
+                                <span class="w-2 h-2 bg-pink-500 rounded-full mr-1.5"></span>
+                                Aesthetic Subject (3 periods)
+                            </div>
+
+                            <div class="mb-2.5 border border-pink-200 rounded-lg overflow-hidden">
+                                <!-- Aesthetic Header (draggable) -->
+                                <div
+                                    draggable="true"
+                                    @dragstart="onDragStart($event, groupedAllocations.aestheticGroup.allocations[0])"
+                                    class="px-3 py-2 cursor-grab flex items-center justify-between bg-pink-50"
+                                >
+                                    <div>
+                                        <span class="font-bold text-sm text-pink-800">Aesthetic</span>
+                                    </div>
+                                    <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-white shadow-sm text-pink-700">
+                                        {{ groupedAllocations.aestheticGroup.periods }} P
+                                    </span>
+                                </div>
+
+                                <!-- Assigned aesthetic subject for this class -->
+                                <div class="px-3 py-1.5 bg-white border-t border-pink-100">
+                                    <div v-for="alloc in groupedAllocations.aestheticGroup.allocations" :key="alloc.id" class="flex items-center justify-between py-0.5">
+                                        <div class="min-w-0 flex-1">
+                                            <span class="text-[10px] font-bold text-gray-700">{{ alloc.subject?.name }}</span>
+                                            <span class="text-[9px] text-gray-400 ml-1">- {{ alloc.teacher?.name }}</span>
+                                        </div>
+                                        <span class="text-[9px] font-bold px-1 py-0.5 rounded border ml-1"
+                                            :class="{
+                                                'bg-green-50 text-green-700 border-green-200': (alloc.teacher_total_load || 0) < 35,
+                                                'bg-orange-50 text-orange-700 border-orange-200': (alloc.teacher_total_load || 0) >= 35,
+                                                'bg-red-50 text-red-700 border-red-200': (alloc.teacher_total_load || 0) > 40,
+                                            }" :title="'Teacher total: ' + (alloc.teacher_total_load || 0)">
+                                            {{ alloc.teacher_total_load || 0 }}
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <!-- All aesthetic subjects (expandable info) -->
+                                <details v-if="groupedAllocations.aestheticGroup.allSubjects.length > 0" class="bg-gray-50 border-t border-gray-100">
+                                    <summary class="px-3 py-1 text-[9px] text-gray-400 cursor-pointer hover:text-gray-600">
+                                        All aesthetic subjects ({{ groupedAllocations.aestheticGroup.allSubjects.length }})
+                                    </summary>
+                                    <div class="px-3 pb-1.5 text-[9px] text-gray-500 columns-2 gap-1">
+                                        <div v-for="s in groupedAllocations.aestheticGroup.allSubjects" :key="s.id" class="truncate">{{ s.name }}</div>
+                                    </div>
+                                </details>
+                            </div>
+                        </div>
+                        <hr class="border-gray-200 my-2"/>
+                    </template>
+
                     <!-- ========== A/L MAIN SUBJECTS (Grades 12-13) ========== -->
                     <template v-if="groupedAllocations.isAL && groupedAllocations.alMainSubjects?.length > 0">
                         <div class="mb-2">
@@ -650,7 +748,7 @@ const autoGenerate = async () => {
                     <div v-if="groupedAllocations.core.length > 0">
                         <div class="text-[10px] font-bold text-blue-700 uppercase tracking-wider mb-1.5 px-1 flex items-center">
                             <span class="w-2 h-2 bg-blue-500 rounded-full mr-1.5"></span>
-                            {{ groupedAllocations.isAL ? 'Common Subjects' : (groupedAllocations.hasBaskets ? 'Core Subjects' : 'Subjects') }}
+                            {{ groupedAllocations.isAL ? 'Common Subjects' : (groupedAllocations.hasBaskets || groupedAllocations.hasAesthetic ? 'Core Subjects' : 'Subjects') }}
                         </div>
                     </div>
 
@@ -846,8 +944,17 @@ const autoGenerate = async () => {
                                         >
                                             <div class="flex justify-between items-start">
                                                 <div class="min-w-0">
+                                                    <!-- For aesthetic subjects in Grades 6-9: Show "Aesthetic" -->
+                                                    <template v-if="isAestheticGrade && gridMap[day.id][slot.id].subject_category === 'basket' && gridMap[day.id][slot.id].basket_group === 2">
+                                                        <span class="text-xs font-bold line-clamp-2 leading-tight block text-pink-800">
+                                                            Aesthetic
+                                                        </span>
+                                                        <span class="text-[8px] font-bold mt-0.5 inline-block px-1 py-0 rounded bg-pink-100 text-pink-600">
+                                                            Aesthetic
+                                                        </span>
+                                                    </template>
                                                     <!-- For basket subjects in Grades 10-11: Show BASKET NAME -->
-                                                    <template v-if="isBasketGrade && gridMap[day.id][slot.id].subject_category === 'basket' && gridMap[day.id][slot.id].basket_group">
+                                                    <template v-else-if="isBasketGrade && gridMap[day.id][slot.id].subject_category === 'basket' && gridMap[day.id][slot.id].basket_group">
                                                         <span class="text-xs font-bold line-clamp-2 leading-tight block"
                                                             :class="{
                                                                 'text-purple-800': gridMap[day.id][slot.id].basket_group === 1,
@@ -877,8 +984,12 @@ const autoGenerate = async () => {
                                                 </button>
                                             </div>
                                             <div class="mt-1 text-[10px] text-gray-500 truncate opacity-80 font-medium">
-                                                 <!-- For baskets: show actual subject name + teacher -->
-                                                 <template v-if="isBasketGrade && gridMap[day.id][slot.id].subject_category === 'basket' && gridMap[day.id][slot.id].basket_group">
+                                                 <!-- For aesthetic (Gr 6-9): show actual subject name -->
+                                                 <template v-if="isAestheticGrade && gridMap[day.id][slot.id].subject_category === 'basket' && gridMap[day.id][slot.id].basket_group === 2">
+                                                     {{ gridMap[day.id][slot.id].subject_name }}
+                                                 </template>
+                                                 <!-- For baskets (Gr 10-11): show actual subject name -->
+                                                 <template v-else-if="isBasketGrade && gridMap[day.id][slot.id].subject_category === 'basket' && gridMap[day.id][slot.id].basket_group">
                                                      {{ gridMap[day.id][slot.id].subject_name }}
                                                  </template>
                                                  <template v-else>
