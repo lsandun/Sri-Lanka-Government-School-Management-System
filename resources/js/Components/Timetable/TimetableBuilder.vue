@@ -486,6 +486,32 @@ const fillNonAllocated = async () => {
     }
 };
 
+const syncGroupSubjects = async (groupType) => {
+    const label = groupType === 'aesthetic' ? 'Aesthetic' : 'Basket';
+    if(!confirm(`Sync ${label} subjects to the same time slots across ALL classes in Grade ${effectiveGradeLevel.value}?\n\nThis will use the current class as the source and apply the same time slots to other classes.`)) return;
+    loading.value = true;
+    try {
+        const res = await axios.post(route('timetable.sync-group-subjects'), {
+            grade_id: props.gradeId,
+            group_type: groupType,
+            source_class_id: props.classId
+        });
+        const data = res.data;
+        let msg = data.message || 'Sync complete.';
+        if (data.errors && data.errors.length > 0) {
+            msg += '\n\nWarnings:\n' + data.errors.join('\n');
+        }
+        alert(msg);
+        emit('refresh');
+    } catch(e) {
+        console.error(e);
+        const msg = e.response?.data?.message || "Failed to sync group subjects.";
+        alert(msg);
+    } finally {
+        loading.value = false;
+    }
+};
+
 const autoGenerate = async () => {
     if(!confirm("Auto-generate timetable? This will use the period counts defined in the sidebar.")) return;
     loading.value = true;
@@ -654,6 +680,16 @@ const autoGenerate = async () => {
                                     </div>
                                 </details>
                             </div>
+
+                            <!-- Sync baskets across grade button -->
+                            <button
+                                @click="syncGroupSubjects('basket')"
+                                :disabled="loading"
+                                class="w-full px-3 py-1.5 text-[10px] font-bold text-purple-700 bg-purple-50 border border-purple-200 rounded-lg hover:bg-purple-100 transition-colors flex items-center justify-center gap-1 disabled:opacity-50 mt-1"
+                            >
+                                <ArrowPathIcon class="w-3 h-3" />
+                                Sync Baskets across Grade {{ effectiveGradeLevel }}
+                            </button>
                         </div>
                         <hr class="border-gray-200 my-2"/>
                     </template>
@@ -708,6 +744,16 @@ const autoGenerate = async () => {
                                         <div v-for="s in groupedAllocations.aestheticGroup.allSubjects" :key="s.id" class="truncate">{{ s.name }}</div>
                                     </div>
                                 </details>
+
+                                <!-- Sync across grade button -->
+                                <button
+                                    @click="syncGroupSubjects('aesthetic')"
+                                    :disabled="loading"
+                                    class="w-full px-3 py-1.5 text-[10px] font-bold text-pink-700 bg-pink-50 border-t border-pink-100 hover:bg-pink-100 transition-colors flex items-center justify-center gap-1 disabled:opacity-50"
+                                >
+                                    <ArrowPathIcon class="w-3 h-3" />
+                                    Sync Aesthetic across Grade {{ effectiveGradeLevel }}
+                                </button>
                             </div>
                         </div>
                         <hr class="border-gray-200 my-2"/>

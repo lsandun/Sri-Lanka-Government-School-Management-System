@@ -277,6 +277,23 @@ class TimetableController extends Controller
         return response()->json($result);
     }
 
+    public function syncGroupSubjects(Request $request)
+    {
+        $request->validate([
+            'grade_id' => 'required|exists:grades,id',
+            'group_type' => 'required|in:aesthetic,basket',
+            'source_class_id' => 'nullable|exists:classes,id',
+        ]);
+
+        $result = $this->service->syncGroupSubjectsAcrossGrade(
+            $request->grade_id,
+            $request->group_type,
+            $request->source_class_id
+        );
+
+        return response()->json($result);
+    }
+
     public function bulkClear(Request $request)
     {
         $request->validate([
