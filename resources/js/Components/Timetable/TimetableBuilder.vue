@@ -1061,8 +1061,9 @@ const autoGenerate = async () => {
                                                     </template>
                                                     <!-- Normal subject name -->
                                                     <template v-else>
-                                                        <span class="text-xs font-bold text-gray-800 line-clamp-2 leading-tight block">
-                                                            {{ gridMap[day.id][slot.id].subject_name }}
+                                                        <span class="text-xs font-bold line-clamp-2 leading-tight block"
+                                                            :class="gridMap[day.id][slot.id].subject_name ? 'text-gray-800' : 'text-red-400 italic'">
+                                                            {{ gridMap[day.id][slot.id].subject_name || '(No Subject)' }}
                                                         </span>
                                                     </template>
                                                 </div>

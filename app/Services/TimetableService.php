@@ -280,7 +280,45 @@ class TimetableService
             }
         }
 
-        // 9. Auto-sync aesthetic subjects within the same grade
+        // 9. Fallback: Place remaining unscheduled subjects in ANY available slot
+        // This improves success rate when strict constraints prevent optimal placement
+        foreach ($allocations as $alloc) {
+            $placed = $placementCounts[$alloc->id] ?? 0;
+            $needed = $alloc->needed;
+            
+            if ($placed < $needed) {
+                $remaining = $needed - $placed;
+                
+                // Try to place remaining periods in any free slot
+                foreach ($days as $day) {
+                    if ($remaining <= 0) break;
+                    
+                    foreach ($slots as $slot) {
+                        if ($remaining <= 0) break;
+                        
+                        // Check if slot is free for both class and teacher
+                        if (!isset($classSlotMap["{$classId}_{$day->id}_{$slot->id}"]) &&
+                            !isset($teacherSlotMap["{$alloc->teacher_id}_{$day->id}_{$slot->id}"])) {
+                            
+                            TimetableEntry::create([
+                                'class_id' => $classId,
+                                'subject_id' => $alloc->subject_id,
+                                'teacher_id' => $alloc->teacher_id,
+                                'time_slot_id' => $slot->id,
+                                'week_day_id' => $day->id,
+                                'academic_year_id' => $academicYearId
+                            ]);
+                            
+                            $this->markOccupied($classId, $alloc->teacher_id, $slot->id, $day->id, $teacherSlotMap, $classSlotMap);
+                            $placementCounts[$alloc->id] = ($placementCounts[$alloc->id] ?? 0) + 1;
+                            $remaining--;
+                        }
+                    }
+                }
+            }
+        }
+
+        // 10. Auto-sync aesthetic subjects within the same grade
         // This ensures all classes in the same grade have aesthetics at the same time
         $schoolClass = \App\Models\SchoolClass::with('grade')->find($classId);
         if ($schoolClass && $schoolClass->grade) {
@@ -311,7 +349,7 @@ class TimetableService
             }
         }
 
-        // 10. Final report
+        // 11. Final report
         $finalCounts = TimetableEntry::where('class_id', $classId)
             ->select('subject_id', DB::raw('count(*) as total'))
             ->groupBy('subject_id')
@@ -471,12 +509,10 @@ class TimetableService
         // Determine which subjects are "group" subjects
         $groupSubjectIds = [];
         if ($groupType === 'aesthetic' && $gradeLevel >= 6 && $gradeLevel <= 9) {
-            // Aesthetic = basket_group 2 subjects
             $groupSubjectIds = \App\Models\Subject::where('category', 'basket')
                 ->where('basket_group', 2)
                 ->pluck('id')->toArray();
         } elseif ($groupType === 'basket' && $gradeLevel >= 10 && $gradeLevel <= 11) {
-            // All basket subjects
             $groupSubjectIds = \App\Models\Subject::where('category', 'basket')
                 ->pluck('id')->toArray();
         } else {
@@ -487,31 +523,40 @@ class TimetableService
             return ['success' => false, 'message' => 'No group subjects found.'];
         }
 
-        // Find source class (first one with group entries, or specified)
+        // Get source class and its time slots for group subjects
         $sourceClass = null;
-        $sourceSlots = []; // [{week_day_id, time_slot_id}]
+        $sourceSlots = [];
 
+        // If sourceClassId specified, directly query it
         if ($sourceClassId) {
             $sourceClass = $classes->firstWhere('id', $sourceClassId);
-        }
-
-        // Look for a class that already has group subjects scheduled
-        foreach ($classes as $cls) {
-            $entries = TimetableEntry::where('class_id', $cls->id)
-                ->whereIn('subject_id', $groupSubjectIds)
-                ->get();
-
-            if ($entries->isNotEmpty()) {
-                if (!$sourceClass) {
-                    $sourceClass = $cls;
-                }
-                if ($cls->id === ($sourceClass->id ?? null)) {
+            if ($sourceClass) {
+                $entries = TimetableEntry::where('class_id', $sourceClassId)
+                    ->whereIn('subject_id', $groupSubjectIds)
+                    ->get();
+                if ($entries->isNotEmpty()) {
                     $sourceSlots = $entries->map(fn($e) => [
                         'week_day_id' => $e->week_day_id,
                         'time_slot_id' => $e->time_slot_id,
                     ])->toArray();
                 }
-                break;
+            }
+        }
+
+        // If no source slots found from specified class, look for any class with entries
+        if (empty($sourceSlots)) {
+            foreach ($classes as $cls) {
+                $entries = TimetableEntry::where('class_id', $cls->id)
+                    ->whereIn('subject_id', $groupSubjectIds)
+                    ->get();
+                if ($entries->isNotEmpty()) {
+                    $sourceClass = $cls;
+                    $sourceSlots = $entries->map(fn($e) => [
+                        'week_day_id' => $e->week_day_id,
+                        'time_slot_id' => $e->time_slot_id,
+                    ])->toArray();
+                    break;
+                }
             }
         }
 
@@ -542,43 +587,47 @@ class TimetableService
                 continue;
             }
 
-            // Remove existing group entries for this class
+            // Remove existing group entries for this class (free up slots)
             $existingGroupEntries = TimetableEntry::where('class_id', $cls->id)
                 ->whereIn('subject_id', $groupSubjectIds)
                 ->get();
 
             foreach ($existingGroupEntries as $entry) {
-                // Free up conflict maps
                 unset($teacherSlotMap["{$entry->teacher_id}_{$entry->week_day_id}_{$entry->time_slot_id}"]);
                 unset($classSlotMap["{$cls->id}_{$entry->week_day_id}_{$entry->time_slot_id}"]);
                 $entry->delete();
             }
 
-            // Now place at source slots
+            // Place at source slots
             $placed = 0;
             foreach ($sourceSlots as $slotInfo) {
                 $dayId = $slotInfo['week_day_id'];
                 $slotId = $slotInfo['time_slot_id'];
 
-                // Check if class slot is free
+                // If class slot is occupied by a non-group subject, swap it out
                 if (isset($classSlotMap["{$cls->id}_{$dayId}_{$slotId}"])) {
-                    // Slot occupied by another subject - try to swap
-                    // For now, just remove the occupant and place group subject
                     $occupant = TimetableEntry::where('class_id', $cls->id)
                         ->where('week_day_id', $dayId)
                         ->where('time_slot_id', $slotId)
                         ->first();
 
                     if ($occupant) {
-                        unset($teacherSlotMap["{$occupant->teacher_id}_{$dayId}_{$slotId}"]);
-                        unset($classSlotMap["{$cls->id}_{$dayId}_{$slotId}"]);
-                        $occupant->delete();
+                        // Try to relocate the displaced subject to a free slot
+                        $relocated = $this->relocateEntry($occupant, $cls->id, $teacherSlotMap, $classSlotMap);
+                        if (!$relocated) {
+                            // Can't relocate, just remove it
+                            unset($teacherSlotMap["{$occupant->teacher_id}_{$dayId}_{$slotId}"]);
+                            unset($classSlotMap["{$cls->id}_{$dayId}_{$slotId}"]);
+                            $occupant->delete();
+                            $displacedName = optional($occupant->subject)->name ?? 'unknown';
+                            $errors[] = "Class {$cls->name}: Displaced {$displacedName} from slot (will need re-generation).";
+                        }
                     }
                 }
 
-                // Check teacher conflict
+                // Check teacher conflict - if teacher teaches another class at this time
                 if (isset($teacherSlotMap["{$allocation->teacher_id}_{$dayId}_{$slotId}"])) {
-                    $errors[] = "Class {$cls->name}: Teacher {$allocation->teacher->full_name} busy at day {$dayId} slot {$slotId}, skipping.";
+                    $errors[] = "Class {$cls->name}: Teacher {$allocation->teacher->full_name} busy at this time, skipping 1 period.";
                     continue;
                 }
 
@@ -596,7 +645,7 @@ class TimetableService
 
             if ($placed > 0) $synced++;
             if ($placed < $periodsNeeded) {
-                $errors[] = "Class {$cls->name}: Only placed {$placed}/{$periodsNeeded} periods.";
+                $errors[] = "Class {$cls->name}: Only placed {$placed}/{$periodsNeeded} periods (teacher conflicts).";
             }
         }
 
@@ -608,11 +657,12 @@ class TimetableService
             'source_class' => $sourceClass->name ?? 'Unknown',
             'periods_per_class' => $periodsNeeded,
             'errors' => $errors,
-            'message' => "Synced {$groupType} subjects to {$synced} classes from {$sourceClass->name}.",
+            'message' => "Synced {$groupType} to same time slots for {$synced} classes (source: {$sourceClass->name}, {$periodsNeeded} periods).",
         ];
     }
 
     /**
+<<<<<<< HEAD
      * Sync aesthetic subjects across ALL grades simultaneously.
      * 
      * This extends syncGroupSubjectsAcrossGrade to work across multiple grades.
@@ -811,6 +861,46 @@ class TimetableService
             'grade_results' => $results,
             'message' => "Synced aesthetic subjects across {$totalSynced}/{$totalClasses} classes in grades 6-9.",
         ];
+    }
+
+    /**
+     * Try to relocate a displaced timetable entry to a free slot on the same day or any day.
+     */
+    private function relocateEntry(TimetableEntry $entry, int $classId, array &$teacherSlotMap, array &$classSlotMap): bool
+    {
+        $days = WeekDay::where('is_working_day', true)->orderBy('day_number')->get();
+        $slots = TimeSlot::where('is_break', false)->where('is_assembly', false)->orderBy('slot_number')->get();
+
+        $origDayId = $entry->week_day_id;
+        $origSlotId = $entry->time_slot_id;
+
+        // Try same day first, then other days
+        $orderedDays = $days->sortBy(function ($d) use ($origDayId) {
+            return $d->id === $origDayId ? 0 : 1;
+        });
+
+        foreach ($orderedDays as $day) {
+            foreach ($slots as $slot) {
+                if ($day->id === $origDayId && $slot->id === $origSlotId) continue;
+
+                if (!isset($classSlotMap["{$classId}_{$day->id}_{$slot->id}"])
+                    && !isset($teacherSlotMap["{$entry->teacher_id}_{$day->id}_{$slot->id}"])) {
+                    // Free slot found - move the entry
+                    unset($teacherSlotMap["{$entry->teacher_id}_{$origDayId}_{$origSlotId}"]);
+                    unset($classSlotMap["{$classId}_{$origDayId}_{$origSlotId}"]);
+
+                    $entry->update([
+                        'week_day_id' => $day->id,
+                        'time_slot_id' => $slot->id,
+                    ]);
+
+                    $this->markOccupied($classId, $entry->teacher_id, $slot->id, $day->id, $teacherSlotMap, $classSlotMap);
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**
