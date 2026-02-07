@@ -199,6 +199,7 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/auto-generate', [TimetableController::class, 'autoGenerate'])->name('auto-generate');
             Route::post('/fill-non-allocated', [TimetableController::class, 'fillNonAllocated'])->name('fill-non-allocated');
             Route::post('/sync-group-subjects', [TimetableController::class, 'syncGroupSubjects'])->name('sync-group-subjects');
+            Route::post('/sync-aesthetics-globally', [TimetableController::class, 'syncAestheticsGlobally'])->name('sync-aesthetics-globally');
             Route::delete('/bulk-clear', [TimetableController::class, 'bulkClear'])->name('bulk-clear');
         });
     });

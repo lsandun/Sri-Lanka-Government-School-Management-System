@@ -15,7 +15,9 @@ class TimetableEntry extends Model
         'teacher_id', 
         'time_slot_id', 
         'week_day_id', 
-        'academic_year_id'
+        'academic_year_id',
+        'period_group',
+        'period_sequence'
     ];
 
     public function schoolClass()

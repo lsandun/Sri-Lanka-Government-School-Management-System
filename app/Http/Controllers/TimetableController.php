@@ -294,6 +294,23 @@ class TimetableController extends Controller
         return response()->json($result);
     }
 
+    public function syncAestheticsGlobally(Request $request)
+    {
+        $request->validate([
+            'source_grade_id' => 'nullable|exists:grades,id',
+            'source_class_id' => 'nullable|exists:classes,id',
+            'academic_year_id' => 'nullable|integer',
+        ]);
+
+        $result = $this->service->syncAestheticSubjectsAcrossAllGrades(
+            $request->source_grade_id,
+            $request->source_class_id,
+            $request->academic_year_id
+        );
+
+        return response()->json($result);
+    }
+
     public function bulkClear(Request $request)
     {
         $request->validate([

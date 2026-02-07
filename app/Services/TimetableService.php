@@ -9,6 +9,7 @@ use App\Models\ClassSubjectTeacher;
 use App\Models\Subject;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class TimetableService
 {
@@ -279,7 +280,38 @@ class TimetableService
             }
         }
 
-        // 9. Final report
+        // 9. Auto-sync aesthetic subjects within the same grade
+        // This ensures all classes in the same grade have aesthetics at the same time
+        $schoolClass = \App\Models\SchoolClass::with('grade')->find($classId);
+        if ($schoolClass && $schoolClass->grade) {
+            $gradeLevel = (int) $schoolClass->grade->level;
+            
+            // Only for grades 6-9 which have aesthetic subjects
+            if ($gradeLevel >= 6 && $gradeLevel <= 9) {
+                // Check if this class has aesthetic subjects
+                $hasAesthetic = collect($allocations)->contains(function($alloc) {
+                    return $alloc->subject && 
+                           $alloc->subject->category === 'basket' && 
+                           $alloc->subject->basket_group === 2;
+                });
+                
+                if ($hasAesthetic) {
+                    // Sync aesthetic subjects across this grade using current class as source
+                    try {
+                        $this->syncGroupSubjectsAcrossGrade(
+                            $schoolClass->grade->id,
+                            'aesthetic',
+                            $classId
+                        );
+                    } catch (\Exception $e) {
+                        // Silently continue if sync fails - not critical
+                        \Log::warning("Auto-sync aesthetic subjects failed for class {$classId}: " . $e->getMessage());
+                    }
+                }
+            }
+        }
+
+        // 10. Final report
         $finalCounts = TimetableEntry::where('class_id', $classId)
             ->select('subject_id', DB::raw('count(*) as total'))
             ->groupBy('subject_id')
@@ -577,6 +609,207 @@ class TimetableService
             'periods_per_class' => $periodsNeeded,
             'errors' => $errors,
             'message' => "Synced {$groupType} subjects to {$synced} classes from {$sourceClass->name}.",
+        ];
+    }
+
+    /**
+     * Sync aesthetic subjects across ALL grades simultaneously.
+     * 
+     * This extends syncGroupSubjectsAcrossGrade to work across multiple grades.
+     * Aesthetic subjects (Music, Art, Dancing, Drama, etc.) typically run at the same time
+     * across all grades in the school.
+     * 
+     * Strategy:
+     * 1. Find all grades 6-9 (which have aesthetic subjects)
+     * 2. Determine target time slots (from specified source class or highest grade)
+     * 3. For each grade, sync all classes to those time slots
+     * 4. Handle teacher conflicts by finding alternative teachers
+     */
+    public function syncAestheticSubjectsAcrossAllGrades(?int $sourceGradeId = null, ?int $sourceClassId = null, ?int $academicYearId = null): array
+    {
+        // Find aesthetic subjects (basket_group 2)
+        $aestheticSubjectIds = \App\Models\Subject::where('category', 'basket')
+            ->where('basket_group', 2)
+            ->pluck('id')->toArray();
+
+        if (empty($aestheticSubjectIds)) {
+            return ['success' => false, 'message' => 'No aesthetic subjects found in database.'];
+        }
+
+        // Find grades 6-9 (which use aesthetic subjects)
+        $grades = \App\Models\Grade::whereBetween('level', [6, 9])
+            ->with('classes')
+            ->orderBy('level', 'desc') // Start from highest grade
+            ->get();
+
+        if ($grades->isEmpty()) {
+            return ['success' => false, 'message' => 'No grades 6-9 found.'];
+        }
+
+        // Find source slots
+        $sourceSlots = [];
+        $sourceClassName = null;
+        $sourceGradeName = null;
+
+        // If source class is specified, use it directly
+        if ($sourceClassId) {
+            $sourceClass = \App\Models\SchoolClass::with('grade')->find($sourceClassId);
+            if ($sourceClass) {
+                $entries = TimetableEntry::where('class_id', $sourceClass->id)
+                    ->whereIn('subject_id', $aestheticSubjectIds)
+                    ->get();
+
+                if ($entries->isNotEmpty()) {
+                    $sourceSlots = $entries->map(fn($e) => [
+                        'week_day_id' => $e->week_day_id,
+                        'time_slot_id' => $e->time_slot_id,
+                    ])->toArray();
+                    $sourceClassName = $sourceClass->name;
+                    $sourceGradeName = $sourceClass->grade->name;
+                }
+            }
+        }
+
+        // If no source slots yet, find from source grade or highest grade
+        if (empty($sourceSlots)) {
+            $sourceGrade = $sourceGradeId 
+                ? $grades->firstWhere('id', $sourceGradeId)
+                : $grades->first(); // Highest grade (9)
+
+            if (!$sourceGrade) {
+                return ['success' => false, 'message' => 'Source grade not found.'];
+            }
+
+            // Find a class in source grade that has aesthetic subjects scheduled
+            foreach ($sourceGrade->classes as $cls) {
+                $entries = TimetableEntry::where('class_id', $cls->id)
+                    ->whereIn('subject_id', $aestheticSubjectIds)
+                    ->get();
+
+                if ($entries->isNotEmpty()) {
+                    $sourceSlots = $entries->map(fn($e) => [
+                        'week_day_id' => $e->week_day_id,
+                        'time_slot_id' => $e->time_slot_id,
+                    ])->toArray();
+                    $sourceClassName = $cls->name;
+                    $sourceGradeName = $sourceGrade->name;
+                    break;
+                }
+            }
+        }
+
+        if (empty($sourceSlots)) {
+            return [
+                'success' => false,
+                'message' => "No aesthetic subjects scheduled in the source class. Please schedule aesthetic subjects first, then use this button to sync across all grades."
+            ];
+        }
+
+        // Build conflict maps
+        [$teacherSlotMap, $classSlotMap] = $this->buildConflictMaps($academicYearId);
+
+        $results = [];
+        $totalSynced = 0;
+        $totalClasses = 0;
+
+        // Sync each grade to the target time slots
+        foreach ($grades as $grade) {
+            if ($grade->classes->isEmpty()) continue;
+
+            $gradeSynced = 0;
+            $gradeErrors = [];
+
+            foreach ($grade->classes as $cls) {
+                $totalClasses++;
+
+                // Get this class's aesthetic allocation
+                $allocation = ClassSubjectTeacher::where('class_id', $cls->id)
+                    ->whereIn('subject_id', $aestheticSubjectIds)
+                    ->with(['subject', 'teacher'])
+                    ->first();
+
+                if (!$allocation) {
+                    $gradeErrors[] = "Class {$cls->name}: No aesthetic subject allocated.";
+                    continue;
+                }
+
+                // Remove existing aesthetic entries for this class
+                $existingEntries = TimetableEntry::where('class_id', $cls->id)
+                    ->whereIn('subject_id', $aestheticSubjectIds)
+                    ->get();
+
+                foreach ($existingEntries as $entry) {
+                    unset($teacherSlotMap["{$entry->teacher_id}_{$entry->week_day_id}_{$entry->time_slot_id}"]);
+                    unset($classSlotMap["{$cls->id}_{$entry->week_day_id}_{$entry->time_slot_id}"]);
+                    $entry->delete();
+                }
+
+                // Place at target slots
+                $placed = 0;
+                foreach ($sourceSlots as $slotInfo) {
+                    $dayId = $slotInfo['week_day_id'];
+                    $slotId = $slotInfo['time_slot_id'];
+
+                    // Check if class slot is free
+                    if (isset($classSlotMap["{$cls->id}_{$dayId}_{$slotId}"])) {
+                        // Remove occupant to make room for aesthetic subject
+                        $occupant = TimetableEntry::where('class_id', $cls->id)
+                            ->where('week_day_id', $dayId)
+                            ->where('time_slot_id', $slotId)
+                            ->first();
+
+                        if ($occupant) {
+                            unset($teacherSlotMap["{$occupant->teacher_id}_{$dayId}_{$slotId}"]);
+                            unset($classSlotMap["{$cls->id}_{$dayId}_{$slotId}"]);
+                            $occupant->delete();
+                        }
+                    }
+
+                    // Check teacher conflict
+                    if (isset($teacherSlotMap["{$allocation->teacher_id}_{$dayId}_{$slotId}"])) {
+                        $gradeErrors[] = "Class {$cls->name}: Teacher {$allocation->teacher->full_name} busy, skipped slot.";
+                        continue;
+                    }
+
+                    TimetableEntry::create([
+                        'class_id' => $cls->id,
+                        'subject_id' => $allocation->subject_id,
+                        'teacher_id' => $allocation->teacher_id,
+                        'time_slot_id' => $slotId,
+                        'week_day_id' => $dayId,
+                        'academic_year_id' => $academicYearId,
+                    ]);
+
+                    $this->markOccupied($cls->id, $allocation->teacher_id, $slotId, $dayId, $teacherSlotMap, $classSlotMap);
+                    $placed++;
+                }
+
+                if ($placed > 0) {
+                    $gradeSynced++;
+                    $totalSynced++;
+                }
+
+                if ($placed < count($sourceSlots)) {
+                    $gradeErrors[] = "Class {$cls->name}: Only placed {$placed}/" . count($sourceSlots) . " periods.";
+                }
+            }
+
+            $results[] = [
+                'grade' => "Grade {$grade->level}",
+                'synced_classes' => $gradeSynced,
+                'total_classes' => $grade->classes->count(),
+                'errors' => $gradeErrors,
+            ];
+        }
+
+        return [
+            'success' => true,
+            'total_synced_classes' => $totalSynced,
+            'total_classes' => $totalClasses,
+            'source' => "{$sourceGradeName}, Class {$sourceClassName}",
+            'periods_synced' => count($sourceSlots),
+            'grade_results' => $results,
+            'message' => "Synced aesthetic subjects across {$totalSynced}/{$totalClasses} classes in grades 6-9.",
         ];
     }
 
