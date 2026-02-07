@@ -142,8 +142,8 @@ class RealSchoolSeeder extends Seeder
                 'duration_minutes' => 40,
                 'assembly_minutes' => 15,
                 'breaks' => [
-                    ['name' => 'Interval', 'start' => '09:45', 'end' => '10:05'],
-                    ['name' => 'Lunch', 'start' => '12:05', 'end' => '12:25'],
+                    ['name' => 'e.g. Interval', 'start' => '08:25', 'end' => '08:30'],
+                    ['name' => 'Interval', 'start' => '10:30', 'end' => '10:50'],
                 ],
                 'special_assembly' => [
                     'active' => false,
