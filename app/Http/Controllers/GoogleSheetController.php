@@ -136,10 +136,10 @@ class GoogleSheetController extends Controller
             $filename = 'students_export_' . date('Y-m-d') . '.csv';
         } else {
             $teachers = Teacher::with('subjects')->orderBy('full_name')->get();
-            $headers = ['Employee ID', 'Emp Number', 'Full Name', 'NIC', 'Gender', 'Phone', 'Designation', 'Service Grade', 'EPF No', 'Pension No', 'Subjects', 'Status'];
+            $headers = ['Emp Number', 'Full Name', 'NIC', 'Gender', 'Phone', 'Designation', 'Service Grade', 'EPF No', 'Teacher Reg No', 'Salary Increment Date', 'Subjects', 'Status'];
             $rows = $teachers->map(fn($t) => [
-                $t->employee_id, $t->emp_number, $t->full_name, $t->nic, $t->gender, $t->phone,
-                $t->designation, $t->service_grade, $t->epf_no, $t->pension_no,
+                $t->emp_number, $t->full_name, $t->nic, $t->gender, $t->phone,
+                $t->designation, $t->service_grade, $t->epf_no, $t->teacher_reg_no, $t->salary_increment_date,
                 $t->subjects->pluck('name')->implode(', '),
                 $t->status,
             ]);
@@ -164,13 +164,13 @@ class GoogleSheetController extends Controller
             ];
             $filename = 'student_template.csv';
         } else {
-            $headers = ['Emp Number', 'Full Name', 'NIC', 'Gender', 'Phone', 'Designation', 'Service Grade', 'EPF No', 'Pension No', 'Subjects'];
+            $headers = ['Emp Number', 'Full Name', 'NIC', 'Gender', 'Phone', 'Designation', 'Service Grade', 'EPF No', 'Teacher Reg No', 'Salary Increment Date', 'Subjects'];
             $sampleRows = [
-                ['E12345', 'Mr. Anura Perera', '851234567V', 'Male', '0771234567', 'Teacher', '2-I', 'EPF001', 'PEN001', 'Mathematics, Combined Mathematics'],
-                ['E12346', 'Mrs. Kumari Silva', '882345678V', 'Female', '0769876543', 'Teacher', '2-II', 'EPF002', 'PEN002', 'Mathematics, Science'],
-                ['E12347', 'Ms. Fathima Azwer', '901234567V', 'Female', '0712345678', 'Teacher', '2-II', 'EPF003', 'PEN003', 'English Language, General English'],
-                ['E12348', 'Mr. Kasun Dias', '881122334V', 'Male', '0751122334', 'Teacher', '3-I', 'EPF004', 'PEN004', 'Art, Dancing'],
-                ['E12349', 'Mrs. Ranjani Kumari', '791234567V', 'Female', '0789988776', 'Teacher', '2-II', 'EPF005', 'PEN005', 'History, Civic Education'],
+                ['E12345', 'Mr. Anura Perera', '851234567V', 'Male', '0771234567', 'Teacher', '2-I', 'EPF001', 'REG001', '2025-01-01', 'Mathematics, Combined Mathematics'],
+                ['E12346', 'Mrs. Kumari Silva', '882345678V', 'Female', '0769876543', 'Teacher', '2-II', 'EPF002', 'REG002', '2024-05-15', 'Mathematics, Science'],
+                ['E12347', 'Ms. Fathima Azwer', '901234567V', 'Female', '0712345678', 'Teacher', '2-II', 'EPF003', 'REG003', '2023-10-10', 'English Language, General English'],
+                ['E12348', 'Mr. Kasun Dias', '881122334V', 'Male', '0751122334', 'Teacher', '3-I', 'EPF004', 'REG004', '2026-02-01', 'Art, Dancing'],
+                ['E12349', 'Mrs. Ranjani Kumari', '791234567V', 'Female', '0789988776', 'Teacher', '2-II', 'EPF005', 'REG005', '2025-11-20', 'History, Civic Education'],
             ];
             $filename = 'teacher_template.csv';
         }
@@ -320,7 +320,8 @@ class GoogleSheetController extends Controller
                 'designation' => trim($data[$mapping['designation'] ?? 'Designation'] ?? 'Teacher'),
                 'service_grade' => trim($data[$mapping['service_grade'] ?? 'Service Grade'] ?? 'Class 3-II'),
                 'epf_no' => trim($data[$mapping['epf_no'] ?? 'EPF No'] ?? ''),
-                'pension_no' => trim($data[$mapping['pension_no'] ?? 'Pension No'] ?? ''),
+                'teacher_reg_no' => trim($data[$mapping['teacher_reg_no'] ?? 'Teacher Reg No'] ?? ''),
+                'salary_increment_date' => $this->parseDate($data[$mapping['salary_increment_date'] ?? 'Salary Increment Date'] ?? null),
                 'gender' => trim($data[$mapping['gender'] ?? 'Gender'] ?? ''),
                 'title' => trim($data[$mapping['title'] ?? 'Title'] ?? 'Mr'),
                 'dob' => $this->parseDate($data[$mapping['dob'] ?? 'Date of Birth'] ?? null),
@@ -409,7 +410,8 @@ class GoogleSheetController extends Controller
             'designation' => ['designation', 'position'],
             'service_grade' => ['grade', 'service grade'],
             'epf_no' => ['epf', 'epf no', 'epf number'],
-            'pension_no' => ['pension', 'pension no', 'pension number'],
+            'teacher_reg_no' => ['teacher reg no', 'reg no', 'registration number', 'guru liyapadinchi ankaya'],
+            'salary_increment_date' => ['salary increment date', 'increment date', 'salary date'],
             'gender' => ['gender', 'sex'],
             'subjects' => ['subjects', 'subject', 'teaching subjects'],
             'title' => ['title', 'salutation'],

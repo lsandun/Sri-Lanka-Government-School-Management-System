@@ -72,8 +72,8 @@ const daysUntilPurge = (deletedAt) => {
 const showPrintModal = ref(false);
 const reportType = ref('list');
 const availableColumns = [
-    { id: 'employee_id', label: 'Employee ID', checked: true },
-    { id: 'emp_number', label: 'Emp Number (Official)', checked: false },
+    { id: 'emp_number', label: 'Emp Number (Official)', checked: true },
+    { id: 'teacher_reg_no', label: 'Teacher Reg No', checked: true },
     { id: 'full_name', label: 'Full Name', checked: true },
     { id: 'nic', label: 'NIC', checked: false },
     { id: 'designation', label: 'Designation', checked: true },
@@ -82,9 +82,9 @@ const availableColumns = [
     { id: 'email', label: 'Email', checked: false },
     { id: 'dob', label: 'Date of Birth', checked: false },
     { id: 'appointment_date', label: 'Appointment Date', checked: true },
+    { id: 'salary_increment_date', label: 'Salary Increment Date', checked: false },
     { id: 'date_joined_school', label: 'Date Joined School', checked: false },
     { id: 'epf_no', label: 'EPF Number', checked: false },
-    { id: 'pension_no', label: 'Pension Number', checked: false },
     { id: 'subject', label: 'Subjects', checked: true },
     { id: 'gender', label: 'Gender', checked: false },
 ];
@@ -196,7 +196,7 @@ const clearAllColumns = () => { selectedColumns.value = ['full_name']; };
                                     </div>
                                 </td>
                                 <td class="px-6 py-5 whitespace-nowrap">
-                                    <div class="text-sm text-gray-900 font-medium">{{ teacher.employee_id }}</div>
+                                    <div class="text-sm text-gray-900 font-medium">{{ teacher.teacher_reg_no || '-' }}</div>
                                     <div v-if="teacher.emp_number" class="text-xs text-gray-500">Emp: {{ teacher.emp_number }}</div>
                                     <div class="text-xs text-gray-500">Joined {{ new Date(teacher.appointment_date).toLocaleDateString() }}</div>
                                 </td>

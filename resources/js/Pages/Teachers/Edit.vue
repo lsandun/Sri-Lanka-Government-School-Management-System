@@ -22,7 +22,8 @@ const form = useForm({
     employee_id: props.teacher.employee_id || '',
     emp_number: props.teacher.emp_number || '', // Official Government Emp Number
     epf_no: props.teacher.epf_no || '',
-    pension_no: props.teacher.pension_no || '',
+    teacher_reg_no: props.teacher.teacher_reg_no || '',
+    salary_increment_date: props.teacher.salary_increment_date || '',
     designation: props.teacher.designation || 'Teacher',
     service_grade: props.teacher.service_grade || 'Class 3-I',
     subject: props.teacher.subject || [], // Array for Multi-Select
@@ -286,11 +287,7 @@ const destroy = () => {
                                 </div>
 
                                 <div class="grid grid-cols-1 md:grid-cols-6 gap-6">
-                                    <div class="md:col-span-2 relative">
-                                        <input v-model="form.employee_id" type="text" id="employee_id" class="peer h-14 w-full border-gray-300 rounded-xl text-gray-900 placeholder-transparent focus:outline-none focus:border-[#2c5f2d] focus:ring-0" placeholder="ID" />
-                                        <label for="employee_id" class="absolute left-3 top-1 text-xs text-gray-500 transition-all peer-placeholder-shown:text-base peer-placeholder-shown:text-gray-400 peer-placeholder-shown:top-4 peer-focus:top-1 peer-focus:text-xs peer-focus:text-[#2c5f2d]">Employee ID (System)</label>
-                                        <p v-if="form.errors.employee_id" class="text-red-500 text-xs mt-1 absolute -bottom-5 input-error-msg">{{ form.errors.employee_id }}</p>
-                                    </div>
+
 
                                     <div class="md:col-span-2 relative">
                                         <input v-model="form.emp_number" type="text" id="emp_number" class="peer h-14 w-full border-gray-300 rounded-xl text-gray-900 placeholder-transparent focus:outline-none focus:border-[#2c5f2d] focus:ring-0" placeholder="Emp No" />
@@ -305,9 +302,15 @@ const destroy = () => {
                                     </div>
 
                                     <div class="md:col-span-2 relative">
-                                        <input v-model="form.pension_no" type="text" id="pension_no" class="peer h-14 w-full border-gray-300 rounded-xl text-gray-900 placeholder-transparent focus:outline-none focus:border-[#2c5f2d] focus:ring-0" placeholder="Pension" />
-                                        <label for="pension_no" class="absolute left-3 top-1 text-xs text-gray-500 transition-all peer-placeholder-shown:text-base peer-placeholder-shown:text-gray-400 peer-placeholder-shown:top-4 peer-focus:top-1 peer-focus:text-xs peer-focus:text-[#2c5f2d]">Pension Number</label>
-                                        <p v-if="form.errors.pension_no" class="text-red-500 text-xs mt-1 absolute -bottom-5 input-error-msg">{{ form.errors.pension_no }}</p>
+                                        <input v-model="form.teacher_reg_no" type="text" id="teacher_reg_no" class="peer h-14 w-full border-gray-300 rounded-xl text-gray-900 placeholder-transparent focus:outline-none focus:border-[#2c5f2d] focus:ring-0" placeholder="Reg No" />
+                                        <label for="teacher_reg_no" class="absolute left-3 top-1 text-xs text-gray-500 transition-all peer-placeholder-shown:text-base peer-placeholder-shown:text-gray-400 peer-placeholder-shown:top-4 peer-focus:top-1 peer-focus:text-xs peer-focus:text-[#2c5f2d]">Teacher Registration Number</label>
+                                        <p v-if="form.errors.teacher_reg_no" class="text-red-500 text-xs mt-1 absolute -bottom-5 input-error-msg">{{ form.errors.teacher_reg_no }}</p>
+                                    </div>
+
+                                    <div class="md:col-span-2 relative">
+                                        <input v-model="form.salary_increment_date" type="date" id="salary_increment_date" class="peer h-14 w-full border-gray-300 rounded-xl text-gray-900 placeholder-transparent focus:outline-none focus:border-[#2c5f2d] focus:ring-0" placeholder="Increment Date" />
+                                        <label for="salary_increment_date" class="absolute left-3 top-1 text-xs text-gray-500 transition-all peer-placeholder-shown:text-base peer-placeholder-shown:text-gray-400 peer-placeholder-shown:top-4 peer-focus:top-1 peer-focus:text-xs peer-focus:text-[#2c5f2d]">Salary Increment Date</label>
+                                        <p v-if="form.errors.salary_increment_date" class="text-red-500 text-xs mt-1 absolute -bottom-5 input-error-msg">{{ form.errors.salary_increment_date }}</p>
                                     </div>
 
                                     <div class="md:col-span-3 relative">

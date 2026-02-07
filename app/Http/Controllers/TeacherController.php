@@ -25,6 +25,7 @@ class TeacherController extends Controller
             $query->where(function ($q) use ($search) {
                 $q->where('full_name', 'like', "%{$search}%")
                   ->orWhere('employee_id', 'like', "%{$search}%")
+                  ->orWhere('teacher_reg_no', 'like', "%{$search}%")
                   ->orWhere('nic', 'like', "%{$search}%");
             });
         }
@@ -65,12 +66,7 @@ class TeacherController extends Controller
         // Fetch all subjects from the centralized Subject model
         $subjects = \App\Models\Subject::orderBy('name')->pluck('name')->toArray();
         
-        $dbGrades = Teacher::distinct()->whereNotNull('service_grade')->pluck('service_grade')->toArray();
-        $defaultGrades = [
-            'Class 1', 'Class 2-I', 'Class 2-II', 'Class 3-I', 'Class 3-II', 'Intern'
-        ];
-        $grades = array_values(array_unique(array_merge($defaultGrades, $dbGrades)));
-        sort($grades);
+        $grades = $this->getServiceGrades();
 
         return Inertia::render('Teachers/Create', [
             'existingSubjects' => $subjects,
@@ -89,10 +85,11 @@ class TeacherController extends Controller
             'address'         => 'required|string',
             'phone'           => ['required', 'string', 'regex:/^0[0-9]{9}$/'],
             'email'           => 'nullable|email',
-            'employee_id'     => 'required|unique:teachers',
+            // 'employee_id'     => 'required|unique:teachers', // Auto-generated
             'emp_number'      => 'nullable|string|max:50',
             'epf_no'          => 'nullable|string',
-            'pension_no'      => 'nullable|string',
+            'teacher_reg_no'  => 'nullable|string|max:50',
+            'salary_increment_date' => 'nullable|date',
             'designation'     => 'required|string',
             'service_grade'   => 'required|string',
             'subject'         => 'nullable|array',
@@ -113,6 +110,19 @@ class TeacherController extends Controller
         // Helper to sync dynamic subjects
         $this->syncDynamicSubjects($request->subject);
 
+        // Auto-generate Employee ID if not provided
+        $empId = $request->employee_id;
+        if (!$empId) {
+            $baseId = $request->emp_number ? "EMP-{$request->emp_number}" : "EMP-" . uniqid();
+            $empId = $baseId;
+            // Ensure uniqueness
+            $counter = 1;
+            while (Teacher::where('employee_id', $empId)->exists()) {
+                $empId = "{$baseId}-{$counter}";
+                $counter++;
+            }
+        }
+
         Teacher::create([
             'title'            => $validated['title'],
             'full_name'        => $validated['full_name'],
@@ -122,10 +132,11 @@ class TeacherController extends Controller
             'address'          => $validated['address'],
             'phone'            => $validated['phone'],
             'email'            => $request->email,
-            'employee_id'      => $validated['employee_id'],
+            'employee_id'      => $empId,
             'emp_number'       => $request->emp_number,
             'epf_no'           => $request->epf_no,
-            'pension_no'       => $request->pension_no,
+            'teacher_reg_no'   => $request->teacher_reg_no,
+            'salary_increment_date' => $request->salary_increment_date,
             'designation'      => $validated['designation'],
             'service_grade'    => $validated['service_grade'],
             'subject'          => $request->subject,
@@ -143,12 +154,7 @@ class TeacherController extends Controller
         // Fetch all subjects from the centralized Subject model
         $subjects = \App\Models\Subject::orderBy('name')->pluck('name')->toArray();
 
-        $dbGrades = Teacher::distinct()->whereNotNull('service_grade')->pluck('service_grade')->toArray();
-        $defaultGrades = [
-            'Class 1', 'Class 2-I', 'Class 2-II', 'Class 3-I', 'Class 3-II', 'Intern'
-        ];
-        $grades = array_values(array_unique(array_merge($defaultGrades, $dbGrades)));
-        sort($grades);
+        $grades = $this->getServiceGrades();
 
         return Inertia::render('Teachers/Edit', [
             'teacher' => $teacher,
@@ -168,10 +174,11 @@ class TeacherController extends Controller
             'address'         => 'required|string',
             'phone'           => ['required', 'string', 'regex:/^0[0-9]{9}$/'],
             'email'           => 'nullable|email',
-            'employee_id'     => 'required|unique:teachers,employee_id,' . $teacher->id,
+            'employee_id'     => 'nullable|unique:teachers,employee_id,' . $teacher->id,
             'emp_number'      => 'nullable|string|max:50',
             'epf_no'          => 'nullable|string',
-            'pension_no'      => 'nullable|string',
+            'teacher_reg_no'  => 'nullable|string|max:50',
+            'salary_increment_date' => 'nullable|date',
             'designation'     => 'required|string',
             'service_grade'   => 'required|string',
             'subject'         => 'nullable|array',
@@ -207,10 +214,11 @@ class TeacherController extends Controller
             'address'          => $validated['address'],
             'phone'            => $validated['phone'],
             'email'            => $request->email,
-            'employee_id'      => $validated['employee_id'],
+            'employee_id'      => $validated['employee_id'] ?? $teacher->employee_id,
             'emp_number'       => $request->emp_number,
             'epf_no'           => $request->epf_no,
-            'pension_no'       => $request->pension_no,
+            'teacher_reg_no'   => $request->teacher_reg_no,
+            'salary_increment_date' => $request->salary_increment_date,
             'designation'      => $validated['designation'],
             'service_grade'    => $validated['service_grade'],
             'subject'          => $request->subject,
@@ -308,5 +316,38 @@ class TeacherController extends Controller
                 ]
             );
         }
+    }
+
+    private function getServiceGrades()
+    {
+        $dbGrades = Teacher::distinct()->whereNotNull('service_grade')->pluck('service_grade')->toArray();
+        $defaultGrades = [
+            'Class 1', 'Class 2-I', 'Class 2-II', 'Class 3-I', 'Class 3-II', 'Intern'
+        ];
+        
+        $finalGrades = $defaultGrades;
+        
+        foreach ($dbGrades as $grade) {
+            if (in_array($grade, $finalGrades)) continue;
+            
+            // Check for potential duplicates (e.g. "3-I" vs "Class 3-I")
+            $isDuplicate = false;
+            foreach ($defaultGrades as $def) {
+                // If the default ends with the grade (e.g. "Class 3-I" ends with "3-I") 
+                // AND the grade is not just a common substring like "Class"
+                if ($def !== $grade && str_ends_with($def, " $grade")) {
+                    $isDuplicate = true;
+                    break;
+                }
+                // Handle exact match without space if ever needed, but "Class 3-I" has space
+            }
+            
+            if (!$isDuplicate) {
+                $finalGrades[] = $grade;
+            }
+        }
+        
+        sort($finalGrades);
+        return array_values(array_unique($finalGrades));
     }
 }

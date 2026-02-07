@@ -257,7 +257,8 @@ const statusColors = {
                                 <td class="px-2 py-1 border">Designation</td>
                                 <td class="px-2 py-1 border">Service Grade</td>
                                 <td class="px-2 py-1 border">EPF No</td>
-                                <td class="px-2 py-1 border">Pension No</td>
+                                <td class="px-2 py-1 border">Teacher Reg No</td>
+                                <td class="px-2 py-1 border">Salary Increment Date</td>
                                 <td class="px-2 py-1 border">Subjects</td>
                             </tr>
                             <tr class="text-gray-500 italic">

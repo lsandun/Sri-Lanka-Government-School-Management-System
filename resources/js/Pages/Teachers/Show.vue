@@ -31,7 +31,7 @@ const t = computed(() => props.teacher);
                             <p class="text-green-100 mt-1">{{ t.designation }} | {{ t.service_grade }}</p>
                             <div class="flex items-center gap-3 mt-2">
                                 <span class="px-3 py-1 rounded-full text-xs font-bold" :class="t.status === 'Active' ? 'bg-green-400/30 text-green-100' : 'bg-red-400/30 text-red-100'">{{ t.status }}</span>
-                                <span class="px-3 py-1 bg-white/20 rounded-full text-xs font-bold">EMP: {{ t.employee_id }}</span>
+                                <span class="px-3 py-1 bg-white/20 rounded-full text-xs font-bold">REG: {{ t.teacher_reg_no || '-' }}</span>
                             </div>
                         </div>
                     </div>
@@ -57,7 +57,8 @@ const t = computed(() => props.teacher);
                             <h3 class="font-bold text-gray-800 text-sm uppercase tracking-wide border-b pb-2">Service Details</h3>
                             <div class="space-y-3">
                                 <div><span class="text-xs font-bold text-gray-400 uppercase">EPF No</span><p class="text-sm font-medium">{{ t.epf_no || '-' }}</p></div>
-                                <div><span class="text-xs font-bold text-gray-400 uppercase">Pension No</span><p class="text-sm font-medium">{{ t.pension_no || '-' }}</p></div>
+                                <div><span class="text-xs font-bold text-gray-400 uppercase">Teacher Reg No</span><p class="text-sm font-medium">{{ t.teacher_reg_no || '-' }}</p></div>
+                                <div><span class="text-xs font-bold text-gray-400 uppercase">Salary Increment Date</span><p class="text-sm font-medium">{{ t.salary_increment_date || '-' }}</p></div>
                                 <div><span class="text-xs font-bold text-gray-400 uppercase">Appointment Date</span><p class="text-sm font-medium">{{ t.appointment_date || '-' }}</p></div>
                                 <div><span class="text-xs font-bold text-gray-400 uppercase">Joined School</span><p class="text-sm font-medium">{{ t.date_joined_school || '-' }}</p></div>
                                 <div>
