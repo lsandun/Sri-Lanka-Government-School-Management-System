@@ -44,21 +44,21 @@ const effectiveGradeLevel = computed(() => {
 // Sri Lanka Ministry of Education - Weekly Period Structure
 // ============================================================
 const MINISTRY_PERIODS = {
-    // PRIMARY SECTION (විද්‍යා අංශය)
+    // PRIMARY SECTION
     1:  { total: 35, subjects: { 'first_language': 10, 'mathematics': 7, 'environmental': 11, 'religion': 5, 'combined': 1, 'second_language': 1 } },
     2:  { total: 35, subjects: { 'first_language': 10, 'mathematics': 7, 'environmental': 11, 'religion': 5, 'combined': 1, 'second_language': 1 } },
     3:  { total: 45, subjects: { 'first_language': 10, 'mathematics': 10, 'environmental': 12, 'religion': 4, 'combined': 1, 'english': 6, 'second_language': 2 } },
     4:  { total: 45, subjects: { 'first_language': 10, 'mathematics': 10, 'environmental': 12, 'religion': 4, 'combined': 1, 'english': 6, 'second_language': 2 } },
     5:  { total: 50, subjects: { 'first_language': 10, 'mathematics': 10, 'environmental': 15, 'religion': 4, 'combined': 1, 'optional': 1, 'english': 7, 'second_language': 2 } },
-    // SECONDARY SECTION - Junior (ද්විතීයික අංශය - කනිෂ්ඨ)
+    // SECONDARY SECTION - Junior (Grades 6-9)
     6:  { total: 40, subjects: { 'religion': 2, 'first_language': 5, 'english': 5, 'mathematics': 5, 'science': 5, 'history': 2, 'geography': 2, 'citizenship': 2, 'technical': 3, 'aesthetic': 3, 'second_language': 2, 'health': 2, 'library': 1, 'non_allocated': 1 } },
     7:  { total: 40, subjects: { 'religion': 2, 'first_language': 5, 'english': 5, 'mathematics': 5, 'science': 5, 'history': 2, 'geography': 2, 'citizenship': 2, 'technical': 3, 'aesthetic': 3, 'second_language': 2, 'health': 2, 'library': 1, 'non_allocated': 1 } },
     8:  { total: 40, subjects: { 'religion': 2, 'first_language': 5, 'english': 5, 'mathematics': 5, 'science': 5, 'history': 2, 'geography': 2, 'citizenship': 2, 'technical': 3, 'aesthetic': 3, 'second_language': 2, 'health': 2, 'library': 1, 'non_allocated': 1 } },
     9:  { total: 40, subjects: { 'religion': 2, 'first_language': 5, 'english': 5, 'mathematics': 5, 'science': 5, 'history': 2, 'geography': 2, 'citizenship': 2, 'technical': 3, 'aesthetic': 3, 'second_language': 2, 'health': 2, 'library': 1, 'non_allocated': 0 } },
-    // SECONDARY SECTION - Senior / O/L (ද්විතීයික අංශය - ජ්‍යෙෂ්ඨ)
+    // SECONDARY SECTION - Senior / O/L (Grades 10-11)
     10: { total: 40, subjects: { 'religion': 2, 'first_language': 5, 'english': 5, 'mathematics': 6, 'science': 6, 'history': 3, 'basket': 3, 'library': 1, 'non_allocated': 3 } },
     11: { total: 40, subjects: { 'religion': 2, 'first_language': 5, 'english': 5, 'mathematics': 6, 'science': 3, 'history': 3, 'basket': 3, 'library': 1, 'non_allocated': 3 } },
-    // ADVANCED LEVEL (උසස් පෙළ)
+    // ADVANCED LEVEL (Grades 12-13)
     12: { total: 40, subjects: { 'al_main': 10, 'general_english': 6, 'git': 2, 'non_allocated': 2 } },
     13: { total: 40, subjects: { 'al_main': 10, 'general_english': 6, 'non_allocated': 4 } },
 };
@@ -193,7 +193,7 @@ const groupedAllocations = computed(() => {
             if (!basketGroups[group]) {
                 basketGroups[group] = {
                     group,
-                    name: BASKET_NAMES[group] || { si: `කූඩය ${group}`, en: `Basket ${group}`, color: 'gray' },
+                    name: BASKET_NAMES[group] || { en: `Basket ${group}`, color: 'gray' },
                     allocations: [],
                     periods: 3, // Ministry standard: each basket = 3 periods
                     allSubjects: basketInfo.value[group]?.subjects || [],
@@ -391,8 +391,9 @@ const getGridCellClass = (entry) => {
     const cat = entry.subject_category;
     const bg = entry.basket_group;
 
-    // Basket subjects - color by basket group
-    if (cat === 'basket' && bg) {
+    // Basket subjects - color by basket group (only in basket grades 10-11)
+    const level = effectiveGradeLevel.value;
+    if (cat === 'basket' && bg && level >= 10 && level <= 11) {
         return {
             'border-l-purple-500': bg === 1,
             'border-l-pink-500': bg === 2,
@@ -493,7 +494,7 @@ const autoGenerate = async () => {
                     <!-- Ministry Standard Info -->
                     <div v-if="effectiveGradeLevel" class="mt-2 text-[10px] text-gray-500 bg-blue-50 border border-blue-100 rounded px-2 py-1">
                         <span class="font-bold text-blue-700">Grade {{ effectiveGradeLevel }}</span> -
-                        අධ්‍යාපන අමාත්‍යාංශ ප්‍රමිතිය:
+                        Ministry Standard:
                         <span class="font-bold text-blue-600">{{ maxPeriodsForGrade }} periods/week</span>
                     </div>
                 </div>
@@ -505,10 +506,10 @@ const autoGenerate = async () => {
                         <div class="mb-2">
                             <div class="text-[10px] font-bold text-purple-700 uppercase tracking-wider mb-1.5 px-1 flex items-center">
                                 <span class="w-2 h-2 bg-purple-500 rounded-full mr-1.5"></span>
-                                කූඩ විෂයයන් / Basket Subjects (3 x 3 = 9 periods)
+                                Basket Subjects (3 x 3 = 9 periods)
                             </div>
                             <div class="bg-purple-50 border border-purple-100 rounded-lg p-1.5 mb-2 text-[9px] text-purple-600">
-                                එක් කූඩයකට පීරියඩ 3ක් බැගින් / Each basket = 3 periods
+                                Each basket = 3 periods
                             </div>
 
                             <!-- Each Basket Group -->
@@ -537,14 +538,6 @@ const autoGenerate = async () => {
                                                 'text-purple-800': bg.group === 1,
                                                 'text-pink-800': bg.group === 2,
                                                 'text-cyan-800': bg.group === 3,
-                                            }">
-                                            {{ bg.name.si }}
-                                        </span>
-                                        <span class="text-[10px] ml-1 font-medium"
-                                            :class="{
-                                                'text-purple-500': bg.group === 1,
-                                                'text-pink-500': bg.group === 2,
-                                                'text-cyan-500': bg.group === 3,
                                             }">
                                             {{ bg.name.en }}
                                         </span>
@@ -585,7 +578,7 @@ const autoGenerate = async () => {
                                 <!-- All subjects in this basket (expandable info) -->
                                 <details v-if="bg.allSubjects.length > 0" class="bg-gray-50 border-t border-gray-100">
                                     <summary class="px-3 py-1 text-[9px] text-gray-400 cursor-pointer hover:text-gray-600">
-                                        මෙම කූඩයේ සියලුම විෂයයන් / All subjects in this basket ({{ bg.allSubjects.length }})
+                                        All subjects in this basket ({{ bg.allSubjects.length }})
                                     </summary>
                                     <div class="px-3 pb-1.5 text-[9px] text-gray-500 columns-2 gap-1">
                                         <div v-for="s in bg.allSubjects" :key="s.id" class="truncate">{{ s.name }}</div>
@@ -601,7 +594,7 @@ const autoGenerate = async () => {
                         <div class="mb-2">
                             <div class="text-[10px] font-bold text-emerald-700 uppercase tracking-wider mb-1.5 px-1 flex items-center">
                                 <span class="w-2 h-2 bg-emerald-500 rounded-full mr-1.5"></span>
-                                ප්‍රධාන විෂයයන් / Main Subjects (3 x 10 = 30)
+                                Main Subjects (3 x 10 = 30 periods)
                             </div>
                             <div v-for="alloc in groupedAllocations.alMainSubjects" :key="alloc.id"
                                 draggable="true" @dragstart="onDragStart($event, alloc)"
@@ -631,7 +624,7 @@ const autoGenerate = async () => {
                     <div v-if="groupedAllocations.core.length > 0">
                         <div class="text-[10px] font-bold text-blue-700 uppercase tracking-wider mb-1.5 px-1 flex items-center">
                             <span class="w-2 h-2 bg-blue-500 rounded-full mr-1.5"></span>
-                            {{ groupedAllocations.isAL ? 'පොදු විෂයයන් / Common Subjects' : (groupedAllocations.hasBaskets ? 'මූලික විෂයයන් / Core Subjects' : 'විෂයයන් / Subjects') }}
+                            {{ groupedAllocations.isAL ? 'Common Subjects' : (groupedAllocations.hasBaskets ? 'Core Subjects' : 'Subjects') }}
                         </div>
                     </div>
 
@@ -695,95 +688,75 @@ const autoGenerate = async () => {
                     </div>
                 </div>
 
-                <!-- Footer: Period Counter & Action -->
-                <div class="p-4 border-t border-gray-100 bg-gray-50 flex flex-col gap-3 sticky bottom-0 z-10">
-                    
-                    <div class="flex justify-between items-center text-sm font-bold bg-white p-2 rounded-lg border border-gray-100 shadow-sm">
-                        <span class="text-gray-600">Total Allocated:</span>
+                <!-- Footer: Period Counter & Actions (compact) -->
+                <div class="p-2 border-t border-gray-100 bg-gray-50 flex flex-col gap-1.5 sticky bottom-0 z-10">
+
+                    <div class="flex justify-between items-center text-xs font-bold bg-white px-2 py-1.5 rounded-lg border border-gray-100 shadow-sm">
+                        <span class="text-gray-600">Total:</span>
                         <span :class="totalPeriodsRequested > maxPeriodsForGrade ? 'text-red-600' : 'text-green-600'">
                             {{ totalPeriodsRequested }} / {{ maxPeriodsForGrade }}
+                            <span v-if="totalPeriodsRequested < maxPeriodsForGrade" class="text-[9px] text-gray-400 font-normal ml-1">({{ maxPeriodsForGrade - totalPeriodsRequested }} free)</span>
                         </span>
                     </div>
-                    <!-- Ministry standard hint -->
-                    <div v-if="totalPeriodsRequested !== maxPeriodsForGrade && totalPeriodsRequested <= maxPeriodsForGrade" class="text-[9px] text-center text-gray-400">
-                        {{ maxPeriodsForGrade - totalPeriodsRequested }} periods remaining (Library/Non-Allocated)
-                    </div>
 
-                    <div class="flex items-center justify-between px-1 mb-2">
-                        <label class="relative inline-flex items-center cursor-pointer group">
+                    <div class="flex items-center gap-2">
+                        <label class="relative inline-flex items-center cursor-pointer flex-shrink-0">
                             <input type="checkbox" v-model="allow_over_allocation" class="sr-only peer">
-                            <div class="w-9 h-5 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-green-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-green-600"></div>
-                            <span class="ml-2 text-xs font-bold text-gray-600 group-hover:text-green-700 transition-colors">🔓 Fill Empty Slots</span>
+                            <div class="w-8 h-4 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-green-600"></div>
+                            <span class="ml-1 text-[10px] font-bold text-gray-500">Fill Empty</span>
                         </label>
+                        <button
+                            @click="autoGenerate"
+                            :disabled="loading || totalPeriodsRequested > maxPeriodsForGrade"
+                            class="flex-1 py-1.5 px-2 bg-[#2d5a2d] hover:bg-[#244824] text-white rounded-lg text-xs font-bold shadow-sm transition-all flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            <ArrowPathIcon class="w-3.5 h-3.5 mr-1" :class="{'animate-spin': loading}" />
+                            {{ totalPeriodsRequested > maxPeriodsForGrade ? 'Over Capacity' : 'Generate' }}
+                        </button>
                     </div>
 
-                    <button
-                        @click="autoGenerate"
-                        :disabled="loading || totalPeriodsRequested > maxPeriodsForGrade"
-                        class="w-full py-2.5 px-3 bg-[#2d5a2d] hover:bg-[#244824] text-white rounded-lg text-sm font-bold shadow-sm transition-all flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                        <ArrowPathIcon class="w-4 h-4 mr-2" :class="{'animate-spin': loading}" />
-                        {{ totalPeriodsRequested > maxPeriodsForGrade ? '⚠️ Over Capacity' : 'Auto Generate' }}
-                    </button>
-
-                    <!-- Print Menu -->
-                    <Menu as="div" class="relative inline-block text-left w-full mt-2">
-                      <div>
-                        <MenuButton class="inline-flex w-full justify-center items-center gap-x-1.5 rounded-lg bg-white px-3 py-2 text-sm font-bold text-gray-700 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50">
-                          <PrinterIcon class="-ml-0.5 h-5 w-5 text-gray-400" aria-hidden="true" />
-                          Print Menu
-                          <ChevronDownIcon class="-mr-1 h-5 w-5 text-gray-400" aria-hidden="true" />
-                        </MenuButton>
-                      </div>
-
+                    <!-- Print Menu (compact) -->
+                    <Menu as="div" class="relative inline-block text-left w-full">
+                      <MenuButton class="inline-flex w-full justify-center items-center gap-x-1 rounded-md bg-white px-2 py-1 text-[11px] font-bold text-gray-600 ring-1 ring-inset ring-gray-200 hover:bg-gray-50">
+                        <PrinterIcon class="h-3.5 w-3.5 text-gray-400" aria-hidden="true" />
+                        Print
+                        <ChevronDownIcon class="h-3.5 w-3.5 text-gray-400" aria-hidden="true" />
+                      </MenuButton>
                       <transition enter-active-class="transition ease-out duration-100" enter-from-class="transform opacity-0 scale-95" enter-to-class="transform opacity-100 scale-100" leave-active-class="transition ease-in duration-75" leave-from-class="transform opacity-100 scale-100" leave-to-class="transform opacity-0 scale-95">
-                        <MenuItems class="absolute right-0 bottom-full mb-2 z-50 w-64 origin-bottom-right divide-y divide-gray-100 rounded-md bg-white shadow-xl ring-1 ring-black ring-opacity-5 focus:outline-none">
+                        <MenuItems class="absolute right-0 bottom-full mb-1 z-50 w-56 origin-bottom-right divide-y divide-gray-100 rounded-md bg-white shadow-xl ring-1 ring-black ring-opacity-5 focus:outline-none">
                           <div class="py-1">
-                            <!-- Option 1: Print Current Class -->
                             <MenuItem v-slot="{ active }">
-                              <a 
-                                :href="route('timetable.print-view', { mode: 'single', id: classId })" 
-                                target="_blank"
-                                :class="[active ? 'bg-gray-100 text-gray-900' : 'text-gray-700', 'group flex items-center px-4 py-3 text-sm font-medium']"
-                              >
-                                <DocumentDuplicateIcon class="mr-3 h-5 w-5 text-indigo-500 group-hover:text-indigo-600" aria-hidden="true" />
-                                <div>Print This Class<br><span class="text-xs text-gray-400">{{ className }}</span></div>
+                              <a :href="route('timetable.print-view', { mode: 'single', id: classId })" target="_blank"
+                                :class="[active ? 'bg-gray-100 text-gray-900' : 'text-gray-700', 'group flex items-center px-3 py-2 text-xs font-medium']">
+                                <DocumentDuplicateIcon class="mr-2 h-4 w-4 text-indigo-500" aria-hidden="true" />
+                                Print This Class ({{ className }})
                               </a>
                             </MenuItem>
                           </div>
                           <div class="py-1" v-if="gradeName">
-                            <!-- Option 2: Print Grade Batch -->
                             <MenuItem v-slot="{ active }">
-                              <a 
-                                :href="gradeId ? route('timetable.print-view', { mode: 'grade', id: gradeId }) : '#'"
-                                target="_blank"
-                                :class="[active ? 'bg-gray-100 text-gray-900' : 'text-gray-700', 'group flex items-center px-4 py-3 text-sm font-medium', !gradeId ? 'opacity-50 cursor-not-allowed' : '']"
-                              >
-                                <Square2StackIcon class="mr-3 h-5 w-5 text-green-500 group-hover:text-green-600" aria-hidden="true" />
-                                <div>Print Grade Batch<br><span class="text-xs text-gray-400">All Grade {{ gradeName }} Classes</span></div>
+                              <a :href="gradeId ? route('timetable.print-view', { mode: 'grade', id: gradeId }) : '#'" target="_blank"
+                                :class="[active ? 'bg-gray-100 text-gray-900' : 'text-gray-700', 'group flex items-center px-3 py-2 text-xs font-medium', !gradeId ? 'opacity-50 cursor-not-allowed' : '']">
+                                <Square2StackIcon class="mr-2 h-4 w-4 text-green-500" aria-hidden="true" />
+                                Print All Grade {{ gradeName }}
                               </a>
                             </MenuItem>
                           </div>
                           <div class="py-1">
-                            <!-- Option 3: Print Master Set -->
                             <MenuItem v-slot="{ active }">
-                              <a 
-                                :href="route('timetable.print-view', { mode: 'all' })" 
-                                target="_blank"
-                                :class="[active ? 'bg-gray-100 text-gray-900' : 'text-gray-700', 'group flex items-center px-4 py-3 text-sm font-medium']"
-                              >
-                                <BuildingLibraryIcon class="mr-3 h-5 w-5 text-orange-500 group-hover:text-orange-600" aria-hidden="true" />
-                                <div>Print Master Set<br><span class="text-xs text-gray-400">Entire School Timetable</span></div>
+                              <a :href="route('timetable.print-view', { mode: 'all' })" target="_blank"
+                                :class="[active ? 'bg-gray-100 text-gray-900' : 'text-gray-700', 'group flex items-center px-3 py-2 text-xs font-medium']">
+                                <BuildingLibraryIcon class="mr-2 h-4 w-4 text-orange-500" aria-hidden="true" />
+                                Print Entire School
                               </a>
                             </MenuItem>
                           </div>
                         </MenuItems>
                       </transition>
                     </Menu>
-                    
-                    <div v-if="totalPeriodsRequested > maxPeriodsForGrade" class="text-[10px] text-center text-red-500 font-bold">
-                        Reduce periods to max {{ maxPeriodsForGrade }} to generate.
-                        <br/>පීරියඩ {{ maxPeriodsForGrade }}ට අඩු කරන්න.
+
+                    <div v-if="totalPeriodsRequested > maxPeriodsForGrade" class="text-[9px] text-center text-red-500 font-bold">
+                        Reduce to {{ maxPeriodsForGrade }} periods max to generate.
                     </div>
                 </div>
             </div>
@@ -845,7 +818,7 @@ const autoGenerate = async () => {
                                                                 'text-pink-800': gridMap[day.id][slot.id].basket_group === 2,
                                                                 'text-cyan-800': gridMap[day.id][slot.id].basket_group === 3,
                                                             }">
-                                                            {{ BASKET_NAMES[gridMap[day.id][slot.id].basket_group]?.si || 'කූඩය' }}
+                                                            {{ BASKET_NAMES[gridMap[day.id][slot.id].basket_group]?.en || 'Basket' }}
                                                         </span>
                                                         <span class="text-[8px] font-bold mt-0.5 inline-block px-1 py-0 rounded"
                                                             :class="{
