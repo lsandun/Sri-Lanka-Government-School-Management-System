@@ -54,7 +54,7 @@ const MINISTRY_PERIODS = {
     6:  { total: 40, subjects: { 'religion': 2, 'first_language': 5, 'english': 5, 'mathematics': 5, 'science': 5, 'history': 2, 'geography': 2, 'citizenship': 2, 'technical': 3, 'aesthetic': 3, 'second_language': 2, 'health': 2, 'library': 1, 'non_allocated': 1 } },
     7:  { total: 40, subjects: { 'religion': 2, 'first_language': 5, 'english': 5, 'mathematics': 5, 'science': 5, 'history': 2, 'geography': 2, 'citizenship': 2, 'technical': 3, 'aesthetic': 3, 'second_language': 2, 'health': 2, 'library': 1, 'non_allocated': 1 } },
     8:  { total: 40, subjects: { 'religion': 2, 'first_language': 5, 'english': 5, 'mathematics': 5, 'science': 5, 'history': 2, 'geography': 2, 'citizenship': 2, 'technical': 3, 'aesthetic': 3, 'second_language': 2, 'health': 2, 'library': 1, 'non_allocated': 1 } },
-    9:  { total: 40, subjects: { 'religion': 2, 'first_language': 5, 'english': 5, 'mathematics': 5, 'science': 5, 'history': 2, 'geography': 2, 'citizenship': 2, 'technical': 3, 'aesthetic': 3, 'second_language': 2, 'health': 2, 'library': 1, 'non_allocated': 0 } },
+    9:  { total: 40, subjects: { 'religion': 2, 'first_language': 5, 'english': 5, 'mathematics': 5, 'science': 5, 'history': 2, 'geography': 2, 'citizenship': 2, 'technical': 3, 'aesthetic': 3, 'second_language': 2, 'health': 2, 'library': 1, 'non_allocated': 1 } },
     // SECONDARY SECTION - Senior / O/L (Grades 10-11)
     10: { total: 40, subjects: { 'religion': 2, 'first_language': 5, 'english': 5, 'mathematics': 6, 'science': 6, 'history': 3, 'basket': 3, 'library': 1, 'non_allocated': 3 } },
     11: { total: 40, subjects: { 'religion': 2, 'first_language': 5, 'english': 5, 'mathematics': 6, 'science': 3, 'history': 3, 'basket': 3, 'library': 1, 'non_allocated': 3 } },
@@ -109,6 +109,9 @@ const getMinistryKey = (subjectName, subjectCategory) => {
 
     // Health & Physical Education
     if (['health', 'physical education'].some(k => name.includes(k))) return subjectCategory === 'basket' ? 'basket' : 'health';
+
+    // Library
+    if (name.includes('library')) return 'library';
 
     // Second Language
     if (name.includes('second language')) return 'second_language';
@@ -388,6 +391,12 @@ const isBasketGrade = computed(() => {
 // Grid cell border color class
 const getGridCellClass = (entry) => {
     if (!entry) return {};
+
+    // Non-Allocated special styling
+    if (entry.subject_name === 'Non-Allocated') {
+        return { 'border-l-gray-300': true, 'bg-gray-50': true };
+    }
+
     const cat = entry.subject_category;
     const bg = entry.basket_group;
 
@@ -415,6 +424,23 @@ const getGridCellTitle = (entry) => {
         return `${basketName}: ${entry.subject_name} | Teacher: ${entry.teacher?.name || entry.teacher_name}`;
     }
     return `Subject: ${entry.subject_name} | Teacher: ${entry.teacher?.name || entry.teacher_name}`;
+};
+
+const fillNonAllocated = async () => {
+    if(!confirm("Fill all remaining empty slots with 'Non-Allocated' (free periods)?")) return;
+    loading.value = true;
+    try {
+        const res = await axios.post(route('timetable.fill-non-allocated'), {
+            class_id: props.classId
+        });
+        alert(`Filled ${res.data.filled} empty slots with Non-Allocated periods.`);
+        emit('refresh');
+    } catch(e) {
+        console.error(e);
+        alert("Failed to fill non-allocated periods.");
+    } finally {
+        loading.value = false;
+    }
 };
 
 const autoGenerate = async () => {
@@ -714,6 +740,16 @@ const autoGenerate = async () => {
                             {{ totalPeriodsRequested > maxPeriodsForGrade ? 'Over Capacity' : 'Generate' }}
                         </button>
                     </div>
+
+                    <!-- Fill Non-Allocated button -->
+                    <button
+                        @click="fillNonAllocated"
+                        :disabled="loading"
+                        class="w-full py-1.5 px-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-[11px] font-bold shadow-sm transition-all flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed ring-1 ring-gray-200"
+                    >
+                        <CalendarIcon class="w-3.5 h-3.5 mr-1 text-gray-500" />
+                        Fill Non-Allocated
+                    </button>
 
                     <!-- Print Menu (compact) -->
                     <Menu as="div" class="relative inline-block text-left w-full">
