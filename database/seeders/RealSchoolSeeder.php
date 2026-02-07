@@ -169,30 +169,35 @@ class RealSchoolSeeder extends Seeder
             'History'               => ['code' => 'HIS',   'color' => '#fdba74', 'cat' => 'core',     'label' => 'Core Subjects',            'periods' => 2],
 
             // ===== O/L BASKET SUBJECTS =====
-            'Geography'             => ['code' => 'GEO',   'color' => '#d8b4fe', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
-            'Civic Education'       => ['code' => 'CIV',   'color' => '#c4b5fd', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
-            'Entrepreneurship Studies' => ['code' => 'ENT',   'color' => '#8b5cf6', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
-            'Business & Accounting Studies' => ['code' => 'BAS',   'color' => '#7c3aed', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
-            'Eastern Music'         => ['code' => 'MUS-E', 'color' => '#f9a8d4', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
-            'Western Music'         => ['code' => 'MUS-W', 'color' => '#f472b6', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
-            'Art'                   => ['code' => 'ART',   'color' => '#fb7185', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
-            'Dancing'               => ['code' => 'DAN',   'color' => '#e879f9', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
-            'Drama & Theatre'       => ['code' => 'DRA',   'color' => '#d946ef', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
-            'Sinhala Literature'    => ['code' => 'SINLIT','color' => '#fca5a5', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
-            'Tamil Literature'      => ['code' => 'TAMLIT','color' => '#a78bfa', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
-            'ICT'                   => ['code' => 'ICT',   'color' => '#67e8f9', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
-            'Health & Physical Education' => ['code' => 'HPE',   'color' => '#4ade80', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
-            'Agriculture & Food Tech' => ['code' => 'AGRI', 'color' => '#a3e635', 'cat' => 'basket', 'label' => 'Basket Subjects',          'periods' => 3],
-            'Home Economics'        => ['code' => 'HOME',  'color' => '#84cc16', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
-            'Communication & Media Studies' => ['code' => 'MEDIA', 'color' => '#22d3ee', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
-            'Design & Technology'   => ['code' => 'D&T',   'color' => '#94a3b8', 'cat' => 'basket',   'label' => 'Basket Subjects',          'periods' => 3],
-            'Foreign Language (Japanese)' => ['code' => 'JAP', 'color' => '#fda4af', 'cat' => 'basket', 'label' => 'Basket Subjects',       'periods' => 3],
-            'Foreign Language (French)'   => ['code' => 'FRE', 'color' => '#fda4af', 'cat' => 'basket', 'label' => 'Basket Subjects',       'periods' => 3],
-            'Foreign Language (Hindi)'    => ['code' => 'HIN-L', 'color' => '#fda4af', 'cat' => 'basket', 'label' => 'Basket Subjects',       'periods' => 3],
-            'Foreign Language (Arabic)'   => ['code' => 'ARA', 'color' => '#fda4af', 'cat' => 'basket', 'label' => 'Basket Subjects',       'periods' => 3],
-            'Foreign Language (Chinese)'  => ['code' => 'CHI', 'color' => '#fda4af', 'cat' => 'basket', 'label' => 'Basket Subjects',       'periods' => 3],
-            'Foreign Language (Korean)'   => ['code' => 'KOR', 'color' => '#fda4af', 'cat' => 'basket', 'label' => 'Basket Subjects',       'periods' => 3],
-            'Foreign Language (German)'   => ['code' => 'GER', 'color' => '#fda4af', 'cat' => 'basket', 'label' => 'Basket Subjects',       'periods' => 3],
+            // BASKET I (කූඩය I) - Social Sciences / Humanities
+            'Geography'             => ['code' => 'GEO',   'color' => '#d8b4fe', 'cat' => 'basket',   'label' => 'කූඩය I / Basket I',       'periods' => 3, 'basket' => 1],
+            'Civic Education'       => ['code' => 'CIV',   'color' => '#c4b5fd', 'cat' => 'basket',   'label' => 'කූඩය I / Basket I',       'periods' => 3, 'basket' => 1],
+            'Entrepreneurship Studies' => ['code' => 'ENT', 'color' => '#8b5cf6', 'cat' => 'basket',   'label' => 'කූඩය I / Basket I',       'periods' => 3, 'basket' => 1],
+            'Business & Accounting Studies' => ['code' => 'BAS', 'color' => '#7c3aed', 'cat' => 'basket', 'label' => 'කූඩය I / Basket I',   'periods' => 3, 'basket' => 1],
+            'Sinhala Literature'    => ['code' => 'SINLIT','color' => '#fca5a5', 'cat' => 'basket',   'label' => 'කූඩය I / Basket I',       'periods' => 3, 'basket' => 1],
+            'Tamil Literature'      => ['code' => 'TAMLIT','color' => '#a78bfa', 'cat' => 'basket',   'label' => 'කූඩය I / Basket I',       'periods' => 3, 'basket' => 1],
+
+            // BASKET II (කූඩය II) - Aesthetic / Creative
+            'Eastern Music'         => ['code' => 'MUS-E', 'color' => '#f9a8d4', 'cat' => 'basket',   'label' => 'කූඩය II / Basket II',     'periods' => 3, 'basket' => 2],
+            'Western Music'         => ['code' => 'MUS-W', 'color' => '#f472b6', 'cat' => 'basket',   'label' => 'කූඩය II / Basket II',     'periods' => 3, 'basket' => 2],
+            'Art'                   => ['code' => 'ART',   'color' => '#fb7185', 'cat' => 'basket',   'label' => 'කූඩය II / Basket II',     'periods' => 3, 'basket' => 2],
+            'Dancing'               => ['code' => 'DAN',   'color' => '#e879f9', 'cat' => 'basket',   'label' => 'කූඩය II / Basket II',     'periods' => 3, 'basket' => 2],
+            'Drama & Theatre'       => ['code' => 'DRA',   'color' => '#d946ef', 'cat' => 'basket',   'label' => 'කූඩය II / Basket II',     'periods' => 3, 'basket' => 2],
+
+            // BASKET III (කූඩය III) - Technical / Practical
+            'ICT'                   => ['code' => 'ICT',   'color' => '#67e8f9', 'cat' => 'basket',   'label' => 'කූඩය III / Basket III',   'periods' => 3, 'basket' => 3],
+            'Health & Physical Education' => ['code' => 'HPE', 'color' => '#4ade80', 'cat' => 'basket', 'label' => 'කූඩය III / Basket III', 'periods' => 3, 'basket' => 3],
+            'Agriculture & Food Tech' => ['code' => 'AGRI', 'color' => '#a3e635', 'cat' => 'basket',  'label' => 'කූඩය III / Basket III',   'periods' => 3, 'basket' => 3],
+            'Home Economics'        => ['code' => 'HOME',  'color' => '#84cc16', 'cat' => 'basket',   'label' => 'කූඩය III / Basket III',   'periods' => 3, 'basket' => 3],
+            'Communication & Media Studies' => ['code' => 'MEDIA', 'color' => '#22d3ee', 'cat' => 'basket', 'label' => 'කූඩය III / Basket III', 'periods' => 3, 'basket' => 3],
+            'Design & Technology'   => ['code' => 'D&T',   'color' => '#94a3b8', 'cat' => 'basket',   'label' => 'කූඩය III / Basket III',   'periods' => 3, 'basket' => 3],
+            'Foreign Language (Japanese)' => ['code' => 'JAP', 'color' => '#fda4af', 'cat' => 'basket', 'label' => 'කූඩය III / Basket III', 'periods' => 3, 'basket' => 3],
+            'Foreign Language (French)'   => ['code' => 'FRE', 'color' => '#fda4af', 'cat' => 'basket', 'label' => 'කූඩය III / Basket III', 'periods' => 3, 'basket' => 3],
+            'Foreign Language (Hindi)'    => ['code' => 'HIN-L', 'color' => '#fda4af', 'cat' => 'basket', 'label' => 'කූඩය III / Basket III', 'periods' => 3, 'basket' => 3],
+            'Foreign Language (Arabic)'   => ['code' => 'ARA', 'color' => '#fda4af', 'cat' => 'basket', 'label' => 'කූඩය III / Basket III', 'periods' => 3, 'basket' => 3],
+            'Foreign Language (Chinese)'  => ['code' => 'CHI', 'color' => '#fda4af', 'cat' => 'basket', 'label' => 'කූඩය III / Basket III', 'periods' => 3, 'basket' => 3],
+            'Foreign Language (Korean)'   => ['code' => 'KOR', 'color' => '#fda4af', 'cat' => 'basket', 'label' => 'කූඩය III / Basket III', 'periods' => 3, 'basket' => 3],
+            'Foreign Language (German)'   => ['code' => 'GER', 'color' => '#fda4af', 'cat' => 'basket', 'label' => 'කූඩය III / Basket III', 'periods' => 3, 'basket' => 3],
 
             // ===== A/L SCIENCE STREAM =====
             'Biology'               => ['code' => 'BIO',   'color' => '#86efac', 'cat' => 'al_science',  'label' => 'A/L Science',           'periods' => 8],
@@ -238,8 +243,13 @@ class RealSchoolSeeder extends Seeder
                     'category'        => $data['cat'],
                     'category_label'  => $data['label'],
                     'default_periods' => $data['periods'],
+                    'basket_group'    => $data['basket'] ?? null,
                 ]
             );
+            // Update basket_group if subject already existed
+            if (isset($data['basket']) && $models[$name]->basket_group !== $data['basket']) {
+                $models[$name]->update(['basket_group' => $data['basket']]);
+            }
         }
 
         echo "Subjects created: " . count($models) . PHP_EOL;

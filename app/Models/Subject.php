@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Subject extends Model
 {
-    protected $fillable = ['name', 'code', 'color', 'category', 'category_label', 'default_periods'];
+    protected $fillable = ['name', 'code', 'color', 'category', 'category_label', 'default_periods', 'basket_group'];
 
     public function teachers(): BelongsToMany
     {
