@@ -11,7 +11,7 @@ const props = defineProps({
     meta: Object
 });
 
-const termName = ref('පළමු වාරය 2026');
+const termName = ref('First Term 2026');
 
 onMounted(() => {
     if (props.meta?.title) {
@@ -116,7 +116,7 @@ const getCategoryBorder = (category) => {
                     </p>
                 </div>
                 <div class="text-right">
-                    <h2 class="text-sm font-bold uppercase text-gray-800 tracking-wide">අම්පාර රාජගලතැන්න මහ විද්‍යාලය</h2>
+                    <h2 class="text-sm font-bold uppercase text-gray-800 tracking-wide">School Timetable</h2>
                     <p class="text-[10px] text-gray-500 font-mono mt-0">Generated: {{ meta.generated_at }}</p>
                 </div>
             </div>
@@ -126,7 +126,7 @@ const getCategoryBorder = (category) => {
                 <table class="w-full border-collapse border border-black text-xs table-fixed h-full">
                     <thead>
                         <tr class="h-8">
-                            <th class="border border-black bg-gray-100 w-[60px] text-center font-bold uppercase text-[10px] text-gray-800">කාලය</th>
+                            <th class="border border-black bg-gray-100 w-[60px] text-center font-bold uppercase text-[10px] text-gray-800">Time</th>
                             <th v-for="day in weekDays" :key="day.id" class="border border-black bg-gray-100 text-center font-black uppercase text-gray-900 text-xs">
                                 {{ day.name }}
                             </th>
@@ -201,11 +201,11 @@ const getCategoryBorder = (category) => {
             <div class="mt-2 pt-2 border-t-2 border-black flex justify-between items-end text-xs font-bold">
                 <div class="flex flex-col gap-6 w-48">
                     <div class="border-b border-black border-dashed pb-0.5"></div>
-                    <div class="uppercase text-[9px] tracking-[0.1em] text-gray-500">පන්ති භාර ගුරුතුමා</div>
+                    <div class="uppercase text-[9px] tracking-[0.1em] text-gray-500">Class Teacher</div>
                 </div>
                 <div class="flex flex-col gap-6 w-48 text-right">
                     <div class="border-b border-black border-dashed pb-0.5"></div>
-                    <div class="uppercase text-[9px] tracking-[0.1em] text-gray-500">විදුහල්පති</div>
+                    <div class="uppercase text-[9px] tracking-[0.1em] text-gray-500">Principal</div>
                 </div>
             </div>
 
