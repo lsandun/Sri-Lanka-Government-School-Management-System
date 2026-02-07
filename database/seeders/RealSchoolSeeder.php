@@ -14,6 +14,8 @@ use App\Models\Student;
 use App\Models\AcademicYear;
 use App\Models\WeekDay;
 use App\Models\TimeSlot;
+use App\Models\SystemSetting;
+use App\Services\TimeSlotGenerator;
 use Carbon\Carbon;
 
 class RealSchoolSeeder extends Seeder
@@ -117,25 +119,70 @@ class RealSchoolSeeder extends Seeder
 
     private function createTimeSlots(): void
     {
-        $slots = [
-            ['slot_number' => 1, 'start_time' => '07:30', 'end_time' => '07:50', 'is_assembly' => true, 'is_break' => false, 'label' => 'Assembly'],
-            ['slot_number' => 2, 'start_time' => '07:50', 'end_time' => '08:30', 'is_assembly' => false, 'is_break' => false, 'label' => 'Period 1'],
-            ['slot_number' => 3, 'start_time' => '08:30', 'end_time' => '09:10', 'is_assembly' => false, 'is_break' => false, 'label' => 'Period 2'],
-            ['slot_number' => 4, 'start_time' => '09:10', 'end_time' => '09:50', 'is_assembly' => false, 'is_break' => false, 'label' => 'Period 3'],
-            ['slot_number' => 5, 'start_time' => '09:50', 'end_time' => '10:10', 'is_assembly' => false, 'is_break' => true, 'label' => 'Interval'],
-            ['slot_number' => 6, 'start_time' => '10:10', 'end_time' => '10:50', 'is_assembly' => false, 'is_break' => false, 'label' => 'Period 4'],
-            ['slot_number' => 7, 'start_time' => '10:50', 'end_time' => '11:30', 'is_assembly' => false, 'is_break' => false, 'label' => 'Period 5'],
-            ['slot_number' => 8, 'start_time' => '11:30', 'end_time' => '12:10', 'is_assembly' => false, 'is_break' => false, 'label' => 'Period 6'],
-            ['slot_number' => 9, 'start_time' => '12:10', 'end_time' => '12:30', 'is_assembly' => false, 'is_break' => true, 'label' => 'Lunch'],
-            ['slot_number' => 10, 'start_time' => '12:30', 'end_time' => '13:10', 'is_assembly' => false, 'is_break' => false, 'label' => 'Period 7'],
-            ['slot_number' => 11, 'start_time' => '13:10', 'end_time' => '13:30', 'is_assembly' => false, 'is_break' => false, 'label' => 'Period 8'],
-        ];
+        // Save default settings (matching Sri Lanka school standard)
+        // These become the defaults for the Settings page
+        SystemSetting::updateOrCreate(
+            ['key' => 'school_timing_config'],
+            ['value' => [
+                'same_time_all_week' => true,
+                'global' => ['start' => '07:30', 'end' => '13:30'],
+                'days' => [
+                    'Monday'    => ['start' => '07:30', 'end' => '13:30', 'active' => true],
+                    'Tuesday'   => ['start' => '07:30', 'end' => '13:30', 'active' => true],
+                    'Wednesday' => ['start' => '07:30', 'end' => '13:30', 'active' => true],
+                    'Thursday'  => ['start' => '07:30', 'end' => '13:30', 'active' => true],
+                    'Friday'    => ['start' => '07:30', 'end' => '13:30', 'active' => true],
+                ],
+            ]]
+        );
 
+        SystemSetting::updateOrCreate(
+            ['key' => 'period_structure_config'],
+            ['value' => [
+                'duration_minutes' => 40,
+                'assembly_minutes' => 15,
+                'breaks' => [
+                    ['name' => 'Interval', 'start' => '09:45', 'end' => '10:05'],
+                    ['name' => 'Lunch', 'start' => '12:05', 'end' => '12:25'],
+                ],
+                'special_assembly' => [
+                    'active' => false,
+                    'day' => 'Monday',
+                    'duration' => 30,
+                    'strategy' => 'reduce_duration',
+                ],
+            ]]
+        );
+
+        // Generate time slots from settings (same as Settings page save does)
+        try {
+            TimeSlotGenerator::generate();
+            echo "Time slots generated from settings." . PHP_EOL;
+        } catch (\Exception $e) {
+            echo "TimeSlot generation failed, using fallback: " . $e->getMessage() . PHP_EOL;
+            // Fallback: create slots manually if generator fails
+            $this->createTimeSlotsManual();
+        }
+    }
+
+    private function createTimeSlotsManual(): void
+    {
+        $slots = [
+            ['slot_number' => 0, 'start_time' => '07:30', 'end_time' => '07:45', 'is_assembly' => true, 'is_break' => false, 'label' => 'Morning Assembly'],
+            ['slot_number' => 1, 'start_time' => '07:45', 'end_time' => '08:25', 'is_assembly' => false, 'is_break' => false, 'label' => 'Period 1'],
+            ['slot_number' => 2, 'start_time' => '08:25', 'end_time' => '09:05', 'is_assembly' => false, 'is_break' => false, 'label' => 'Period 2'],
+            ['slot_number' => 3, 'start_time' => '09:05', 'end_time' => '09:45', 'is_assembly' => false, 'is_break' => false, 'label' => 'Period 3'],
+            ['slot_number' => 91, 'start_time' => '09:45', 'end_time' => '10:05', 'is_assembly' => false, 'is_break' => true, 'label' => 'Interval'],
+            ['slot_number' => 4, 'start_time' => '10:05', 'end_time' => '10:45', 'is_assembly' => false, 'is_break' => false, 'label' => 'Period 4'],
+            ['slot_number' => 5, 'start_time' => '10:45', 'end_time' => '11:25', 'is_assembly' => false, 'is_break' => false, 'label' => 'Period 5'],
+            ['slot_number' => 6, 'start_time' => '11:25', 'end_time' => '12:05', 'is_assembly' => false, 'is_break' => false, 'label' => 'Period 6'],
+            ['slot_number' => 92, 'start_time' => '12:05', 'end_time' => '12:25', 'is_assembly' => false, 'is_break' => true, 'label' => 'Lunch'],
+            ['slot_number' => 7, 'start_time' => '12:25', 'end_time' => '13:05', 'is_assembly' => false, 'is_break' => false, 'label' => 'Period 7'],
+            ['slot_number' => 8, 'start_time' => '13:05', 'end_time' => '13:30', 'is_assembly' => false, 'is_break' => false, 'label' => 'Period 8'],
+        ];
+        DB::table('time_slots')->truncate();
         foreach ($slots as $slot) {
-            TimeSlot::firstOrCreate(
-                ['slot_number' => $slot['slot_number']],
-                $slot
-            );
+            TimeSlot::create($slot);
         }
     }
 
@@ -167,6 +214,7 @@ class RealSchoolSeeder extends Seeder
             'Science'               => ['code' => 'SCI',   'color' => '#86efac', 'cat' => 'core',     'label' => 'Core Subjects',            'periods' => 5],
             'English Language'      => ['code' => 'ENG',   'color' => '#cbd5e1', 'cat' => 'core',     'label' => 'Core Subjects',            'periods' => 4],
             'History'               => ['code' => 'HIS',   'color' => '#fdba74', 'cat' => 'core',     'label' => 'Core Subjects',            'periods' => 2],
+            'Library (Secondary)'   => ['code' => 'LIB-S', 'color' => '#a7f3d0', 'cat' => 'core',    'label' => 'Core Subjects',            'periods' => 1],
 
             // ===== O/L BASKET SUBJECTS =====
             // BASKET I (කූඩය I) - Social Sciences / Humanities
@@ -295,6 +343,8 @@ class RealSchoolSeeder extends Seeder
             ['Mrs. Sandya Perera',         ['English Language'],                                         'Teacher',              '3-I'],
             ['Mr. Lalith Gamage',          ['Mathematics', 'ICT'],                                      'Teacher',              '2-I'],
             ['Mrs. Pushpa Kumari',         ['Home Economics', 'Agriculture & Food Tech'],               'Teacher',              '3-I'],
+            // Library teacher
+            ['Mrs. Anoma Wickramasinghe',  ['Library', 'Library (Secondary)'],                          'Librarian',            '3-II'],
         ];
 
         $teacherModels = [];
@@ -355,18 +405,21 @@ class RealSchoolSeeder extends Seeder
             // Applied Technical Skill 3, Aesthetic 3, Second Lang 2, Health & PE 2
             // + Library 1, Non-Allocated 1/0 = 40 total
             $mandatorySubjects = [
-                'Buddhism'                  => 2,
-                'Sinhala Language'          => 5,
-                'English Language'          => 5,
-                'Mathematics'               => 5,
-                'Science'                   => 5,
-                'History'                   => 2,
-                'Geography'                 => 2,
-                'Civic Education'           => 2,
-                'Design & Technology'       => 3,  // Applied Technical Skill
-                'Art'                       => 3,  // Aesthetic
+                'Buddhism'                    => 2,
+                'Sinhala Language'            => 5,
+                'English Language'            => 5,
+                'Mathematics'                 => 5,
+                'Science'                     => 5,
+                'History'                     => 2,
+                'Geography'                   => 2,
+                'Civic Education'             => 2,
+                'Design & Technology'         => 3,  // Applied Technical Skill
+                'Art'                         => 3,  // Aesthetic
+                'Tamil Language'              => 2,  // Second Language
                 'Health & Physical Education' => 2,
+                'Library (Secondary)'         => 1,  // Library period
             ];
+            // Total: 2+5+5+5+5+2+2+2+3+3+2+2+1 = 39 (+1 Non-Allocated = 40)
 
             // Register in grade_subject pivot
             foreach ($mandatorySubjects as $subName => $periods) {
@@ -393,13 +446,16 @@ class RealSchoolSeeder extends Seeder
             // Ministry standard: Religion 2, First Lang 5, English 5, Math 6,
             // Science 6/3, History 3, Basket×3 = 9, Library 1, Non-Allocated 3 = 40
             $coreSubjects = [
-                'Buddhism'         => 2,
-                'Sinhala Language' => 5,
-                'English Language' => 5,
-                'Mathematics'      => 6,
-                'Science'          => ($gradeLevel == 10) ? 6 : 3,
-                'History'          => 3,
+                'Buddhism'            => 2,
+                'Sinhala Language'    => 5,
+                'English Language'    => 5,
+                'Mathematics'         => 6,
+                'Science'             => ($gradeLevel == 10) ? 6 : 3,
+                'History'             => 3,
+                'Library (Secondary)' => 1,  // Library period
             ];
+            // Gr10: 2+5+5+6+6+3+1 = 28 + 9 baskets = 37 (+3 Non-Allocated = 40)
+            // Gr11: 2+5+5+6+3+3+1 = 25 + 9 baskets = 34 (+6 Non-Allocated = 40)
 
             // ALL basket subjects — registered in grade_subject pivot for workload visibility
             $allBasket1 = ['Geography' => 3, 'Civic Education' => 3, 'Tamil Language' => 3, 'Business & Accounting Studies' => 3];

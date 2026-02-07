@@ -343,6 +343,78 @@ class TimetableService
     }
 
     /**
+     * Fill remaining empty slots with "Non-Allocated" (free periods).
+     * These are periods where no specific subject is taught.
+     */
+    public function fillNonAllocated(int $classId, ?int $academicYearId = null): array
+    {
+        // Find or create the "Non-Allocated" pseudo-subject
+        $nonAllocSubject = \App\Models\Subject::firstOrCreate(
+            ['code' => 'NON-ALLOC'],
+            [
+                'name' => 'Non-Allocated',
+                'color' => '#e5e7eb',
+                'category' => 'core',
+                'category_label' => 'Non-Allocated',
+                'default_periods' => 0,
+            ]
+        );
+
+        // Find or create a "System" pseudo-teacher for non-allocated slots
+        $systemTeacher = \App\Models\Teacher::firstOrCreate(
+            ['full_name' => 'Non-Allocated'],
+            [
+                'email' => 'non-allocated@system.local',
+                'subject' => ['Non-Allocated'],
+                'employee_id' => 'SYS-0001',
+                'nic' => '000000000V',
+                'gender' => 'Other',
+                'designation' => 'System',
+                'service_grade' => 'N/A',
+                'phone' => '0000000000',
+                'appointment_date' => now()->format('Y-m-d'),
+                'date_joined_school' => now()->format('Y-m-d'),
+                'address' => 'System',
+                'status' => 'Active',
+            ]
+        );
+
+        $days = WeekDay::where('is_working_day', true)->orderBy('day_number')->get();
+        $slots = TimeSlot::where('is_break', false)->where('is_assembly', false)->orderBy('slot_number')->get();
+
+        // Find occupied slots for this class
+        $existingEntries = TimetableEntry::where('class_id', $classId)->get();
+        $occupiedMap = [];
+        foreach ($existingEntries as $e) {
+            $occupiedMap["{$e->week_day_id}_{$e->time_slot_id}"] = true;
+        }
+
+        $filled = 0;
+        foreach ($days as $day) {
+            foreach ($slots as $slot) {
+                $key = "{$day->id}_{$slot->id}";
+                if (!isset($occupiedMap[$key])) {
+                    TimetableEntry::create([
+                        'class_id' => $classId,
+                        'subject_id' => $nonAllocSubject->id,
+                        'teacher_id' => $systemTeacher->id,
+                        'time_slot_id' => $slot->id,
+                        'week_day_id' => $day->id,
+                        'academic_year_id' => $academicYearId,
+                    ]);
+                    $filled++;
+                }
+            }
+        }
+
+        return [
+            'success' => true,
+            'filled' => $filled,
+            'message' => "Filled {$filled} empty slots with Non-Allocated periods.",
+        ];
+    }
+
+    /**
      * Get the timetable grid for a class.
      */
     public function getTimetableForClass(int $classId): array

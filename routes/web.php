@@ -197,6 +197,7 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/entry', [TimetableController::class, 'addEntry'])->name('entry');
             Route::delete('/entry', [TimetableController::class, 'removeEntry'])->name('remove-entry');
             Route::post('/auto-generate', [TimetableController::class, 'autoGenerate'])->name('auto-generate');
+            Route::post('/fill-non-allocated', [TimetableController::class, 'fillNonAllocated'])->name('fill-non-allocated');
             Route::delete('/bulk-clear', [TimetableController::class, 'bulkClear'])->name('bulk-clear');
         });
     });

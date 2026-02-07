@@ -268,6 +268,15 @@ class TimetableController extends Controller
         return response()->json($result);
     }
 
+    public function fillNonAllocated(Request $request)
+    {
+        $request->validate(['class_id' => 'required|exists:classes,id']);
+
+        $result = $this->service->fillNonAllocated($request->class_id);
+
+        return response()->json($result);
+    }
+
     public function bulkClear(Request $request)
     {
         $request->validate([
