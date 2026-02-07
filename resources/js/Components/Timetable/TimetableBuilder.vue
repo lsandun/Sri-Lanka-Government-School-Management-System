@@ -19,10 +19,11 @@ import { PrinterIcon, ChevronDownIcon } from '@heroicons/vue/20/solid';
 
 const props = defineProps({
     classId: Number,
-    gradeId: Number, // Added for Print
+    gradeId: Number,
+    gradeLevel: Number,
     gradeName: String,
     className: String,
-    data: Object, // { days, slots, timetable, ... }
+    data: Object, // { days, slots, timetable, allocations, grade_level }
 });
 
 const emit = defineEmits(['refresh']);
@@ -31,42 +32,159 @@ const emit = defineEmits(['refresh']);
 const draggingItem = ref(null);
 const loading = ref(false);
 const showCopyModal = ref(false);
-const localEntries = ref([]); 
+const localEntries = ref([]);
 
-// Initialize local entries from data prop
-watch(() => props.data, (newData) => {
-    // Extract entries from the complex mapped structure if needed OR assuming data.timetable is the structure?
-    // Service returns: { days, slots, timetable: [dayId][slotId] => entry }
-    // We want a flat list for easier manipulation locally, OR keep the map.
-    // The previous implementation used flat entries.
-    // Let's adapt to what the service returns.
-    // Service `getTimetableForClass` returns `timetable` as a Map.
-    // Frontend grid needs consistent access.
-    // Let's assume we use the data directly.
-}, { immediate: true });
+// Effective grade level (from prop or API response)
+const effectiveGradeLevel = computed(() => {
+    return props.gradeLevel || props.data?.grade_level || null;
+});
 
-// Smart Defaults Logic
-const getRecommendedPeriods = (subjectName) => {
-    const name = subjectName.toLowerCase();
-    if (['maths', 'science', 'sinhala', 'english', 'tamil', 'language', 'religion'].some(k => name.includes(k))) return 5;
-    if (['history', 'buddhism', 'christianity', 'islam', 'hinduism'].some(k => name.includes(k))) return 2;
-    if (['health', 'pts', 'civics', 'geography', 'citizen'].some(k => name.includes(k))) return 2;
-    if (['group', 'basket'].some(k => name.includes(k))) return 2;
-    if (['aesthetic', 'art', 'music', 'dance', 'drama'].some(k => name.includes(k))) return 3;
-    return 2; // Default fallback
+// ============================================================
+// EDUCATION MINISTRY STANDARD PERIOD ALLOCATION TABLE
+// Sri Lanka Ministry of Education - Weekly Period Structure
+// ============================================================
+const MINISTRY_PERIODS = {
+    // PRIMARY SECTION (විද්‍යා අංශය)
+    1:  { total: 35, subjects: { 'first_language': 10, 'mathematics': 7, 'environmental': 11, 'religion': 5, 'combined': 1, 'second_language': 1 } },
+    2:  { total: 35, subjects: { 'first_language': 10, 'mathematics': 7, 'environmental': 11, 'religion': 5, 'combined': 1, 'second_language': 1 } },
+    3:  { total: 45, subjects: { 'first_language': 10, 'mathematics': 10, 'environmental': 12, 'religion': 4, 'combined': 1, 'english': 6, 'second_language': 2 } },
+    4:  { total: 45, subjects: { 'first_language': 10, 'mathematics': 10, 'environmental': 12, 'religion': 4, 'combined': 1, 'english': 6, 'second_language': 2 } },
+    5:  { total: 50, subjects: { 'first_language': 10, 'mathematics': 10, 'environmental': 15, 'religion': 4, 'combined': 1, 'optional': 1, 'english': 7, 'second_language': 2 } },
+    // SECONDARY SECTION - Junior (ද්විතීයික අංශය - කනිෂ්ඨ)
+    6:  { total: 40, subjects: { 'religion': 2, 'first_language': 5, 'english': 5, 'mathematics': 5, 'science': 5, 'history': 2, 'geography': 2, 'citizenship': 2, 'technical': 3, 'aesthetic': 3, 'second_language': 2, 'health': 2, 'library': 1, 'non_allocated': 1 } },
+    7:  { total: 40, subjects: { 'religion': 2, 'first_language': 5, 'english': 5, 'mathematics': 5, 'science': 5, 'history': 2, 'geography': 2, 'citizenship': 2, 'technical': 3, 'aesthetic': 3, 'second_language': 2, 'health': 2, 'library': 1, 'non_allocated': 1 } },
+    8:  { total: 40, subjects: { 'religion': 2, 'first_language': 5, 'english': 5, 'mathematics': 5, 'science': 5, 'history': 2, 'geography': 2, 'citizenship': 2, 'technical': 3, 'aesthetic': 3, 'second_language': 2, 'health': 2, 'library': 1, 'non_allocated': 1 } },
+    9:  { total: 40, subjects: { 'religion': 2, 'first_language': 5, 'english': 5, 'mathematics': 5, 'science': 5, 'history': 2, 'geography': 2, 'citizenship': 2, 'technical': 3, 'aesthetic': 3, 'second_language': 2, 'health': 2, 'library': 1, 'non_allocated': 0 } },
+    // SECONDARY SECTION - Senior / O/L (ද්විතීයික අංශය - ජ්‍යෙෂ්ඨ)
+    10: { total: 40, subjects: { 'religion': 2, 'first_language': 5, 'english': 5, 'mathematics': 6, 'science': 6, 'history': 3, 'basket': 3, 'library': 1, 'non_allocated': 3 } },
+    11: { total: 40, subjects: { 'religion': 2, 'first_language': 5, 'english': 5, 'mathematics': 6, 'science': 3, 'history': 3, 'basket': 3, 'library': 1, 'non_allocated': 3 } },
+    // ADVANCED LEVEL (උසස් පෙළ)
+    12: { total: 40, subjects: { 'al_main': 10, 'general_english': 6, 'git': 2, 'non_allocated': 2 } },
+    13: { total: 40, subjects: { 'al_main': 10, 'general_english': 6, 'non_allocated': 4 } },
 };
+
+// Map a subject (by name and category) to its ministry standard key
+const getMinistryKey = (subjectName, subjectCategory) => {
+    if (!subjectName) return null;
+    const name = subjectName.toLowerCase();
+
+    // A/L main subjects
+    if (['al_science', 'al_arts', 'al_commerce', 'al_tech'].includes(subjectCategory)) return 'al_main';
+
+    // General English (A/L)
+    if (name.includes('general english')) return 'general_english';
+
+    // GIT / General Information Technology (A/L)
+    if (name.includes('general info') || name === 'git' || name === 'g.i.t') return 'git';
+
+    // Religion
+    if (['buddhism', 'hinduism', 'islam', 'christianity', 'catholicism'].some(k => name.includes(k))) return 'religion';
+
+    // First Language (Sinhala/Tamil as medium of instruction)
+    if ((name.includes('sinhala') || name.includes('tamil')) && !name.includes('second')) return 'first_language';
+
+    // English
+    if (name.includes('english')) return 'english';
+
+    // Mathematics
+    if (name.includes('math')) return 'mathematics';
+
+    // Science
+    if (name.includes('science')) return 'science';
+
+    // History
+    if (name.includes('history')) return 'history';
+
+    // Geography (core in Gr 6-9, basket in Gr 10-11)
+    if (name.includes('geography') || name.includes('geo')) return subjectCategory === 'basket' ? 'basket' : 'geography';
+
+    // Citizenship Education
+    if (['civic', 'citizen'].some(k => name.includes(k))) return subjectCategory === 'basket' ? 'basket' : 'citizenship';
+
+    // Applied Technical Skill / Design & Technology
+    if (['technical', 'design & tech'].some(k => name.includes(k))) return subjectCategory === 'basket' ? 'basket' : 'technical';
+
+    // Aesthetic subjects (Art, Music, Dance, Drama)
+    if (['art', 'music', 'dance', 'drama', 'aesthetic'].some(k => name.includes(k))) return subjectCategory === 'basket' ? 'basket' : 'aesthetic';
+
+    // Health & Physical Education
+    if (['health', 'physical education'].some(k => name.includes(k))) return subjectCategory === 'basket' ? 'basket' : 'health';
+
+    // Second Language
+    if (name.includes('second language')) return 'second_language';
+
+    // Environmental Studies (Primary)
+    if (name.includes('environment')) return 'environmental';
+
+    // Basket subjects (Gr 10-11 electives)
+    if (subjectCategory === 'basket') return 'basket';
+
+    // Primary subjects
+    if (subjectCategory === 'primary') return 'combined';
+
+    return null;
+};
+
+// Get ministry-recommended periods for a subject at a given grade level
+const getRecommendedPeriods = (subjectName, subjectCategory) => {
+    const level = effectiveGradeLevel.value;
+    if (!level || !MINISTRY_PERIODS[level]) return 3; // fallback
+
+    const key = getMinistryKey(subjectName, subjectCategory);
+    if (!key) return 2; // fallback for unknown subjects
+
+    const gradeConfig = MINISTRY_PERIODS[level];
+    return gradeConfig.subjects[key] ?? 2;
+};
+
+// Max periods for the current grade
+const maxPeriodsForGrade = computed(() => {
+    const level = effectiveGradeLevel.value;
+    if (!level || !MINISTRY_PERIODS[level]) return 40;
+    return MINISTRY_PERIODS[level].total;
+});
 
 // Initialize allocs with period counts
 const localAllocations = ref([]);
 
 watch(() => props.data.allocations, (newAllocs) => {
     if (newAllocs) {
-        localAllocations.value = newAllocs.map(a => ({
-            ...a,
-            periods: a.saved_periods || getRecommendedPeriods(a.subject?.name || '')
-        }));
+        localAllocations.value = newAllocs.map(a => {
+            const ministryPeriods = getRecommendedPeriods(a.subject?.name || '', a.subject_category || '');
+            return {
+                ...a,
+                periods: a.saved_periods || ministryPeriods,
+                ministry_recommended: ministryPeriods,
+            };
+        });
     }
 }, { immediate: true });
+
+// Group allocations for sidebar display
+const groupedAllocations = computed(() => {
+    const level = effectiveGradeLevel.value;
+    const allocs = localAllocations.value;
+
+    // For grades 10-11: Group basket subjects by their basket category
+    if (level >= 10 && level <= 11) {
+        const core = allocs.filter(a => a.subject_category !== 'basket');
+        const baskets = allocs.filter(a => a.subject_category === 'basket');
+
+        // Group basket subjects by subject_category (basket_1, basket_2, basket_3)
+        // OR if all are just 'basket', keep them as individual items in a basket group
+        return { core, baskets, hasBaskets: baskets.length > 0 };
+    }
+
+    // For A/L (12-13): Group by stream
+    if (level >= 12) {
+        const mainSubjects = allocs.filter(a => ['al_science', 'al_arts', 'al_commerce', 'al_tech'].includes(a.subject_category));
+        const common = allocs.filter(a => !['al_science', 'al_arts', 'al_commerce', 'al_tech'].includes(a.subject_category));
+        return { core: common, baskets: mainSubjects, hasBaskets: false, isAL: true };
+    }
+
+    // For grades 6-9 and primary: All subjects are core/mandatory
+    return { core: allocs, baskets: [], hasBaskets: false };
+});
 
 const totalPeriodsRequested = computed(() => {
     return localAllocations.value.reduce((sum, alloc) => sum + (alloc.periods || 0), 0);
@@ -291,45 +409,129 @@ const autoGenerate = async () => {
                         <Square2StackIcon class="w-5 h-5 mr-2 text-[#2d5a2d]"/>
                         Available Subjects
                     </h3>
+                    <!-- Ministry Standard Info -->
+                    <div v-if="effectiveGradeLevel" class="mt-2 text-[10px] text-gray-500 bg-blue-50 border border-blue-100 rounded px-2 py-1">
+                        <span class="font-bold text-blue-700">Grade {{ effectiveGradeLevel }}</span> -
+                        අධ්‍යාපන අමාත්‍යාංශ ප්‍රමිතිය:
+                        <span class="font-bold text-blue-600">{{ maxPeriodsForGrade }} periods/week</span>
+                    </div>
                 </div>
-                
+
                 <div class="flex-1 overflow-y-auto p-3 space-y-2 scroller">
-                    <div 
-                        v-for="alloc in localAllocations" 
+
+                    <!-- A/L Main Subjects Section -->
+                    <template v-if="groupedAllocations.isAL && groupedAllocations.baskets.length > 0">
+                        <div class="mb-2">
+                            <div class="text-[10px] font-bold text-emerald-700 uppercase tracking-wider mb-1.5 px-1 flex items-center">
+                                <span class="w-2 h-2 bg-emerald-500 rounded-full mr-1.5"></span>
+                                ප්‍රධාන විෂයයන් / Main Subjects ({{ effectiveGradeLevel >= 12 ? '3 x 10 = 30' : '' }})
+                            </div>
+                            <div v-for="alloc in groupedAllocations.baskets" :key="alloc.id"
+                                draggable="true" @dragstart="onDragStart($event, alloc)"
+                                class="p-2 mb-1.5 bg-white border border-gray-200 rounded-lg cursor-grab hover:shadow-md hover:border-green-300 transition-all group relative border-l-4 border-l-emerald-500 flex items-center gap-2"
+                                :class="[draggingItem?.id === alloc.id ? 'opacity-50' : '']"
+                            >
+                                <div class="flex-1 min-w-0">
+                                    <div class="flex justify-between items-center mb-1">
+                                        <span class="font-bold text-gray-800 text-xs truncate" :title="alloc.subject?.name">{{ alloc.subject?.name }}</span>
+                                    </div>
+                                    <div class="flex justify-between items-center mt-1">
+                                        <span class="text-[10px] bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded-full block w-fit truncate max-w-[120px]">{{ alloc.teacher?.name }}</span>
+                                        <template v-if="getGenStatus(alloc.subject?.name)">
+                                            <span v-if="getGenStatus(alloc.subject?.name) === 'success'" class="ml-1 text-[10px] bg-green-100 text-green-700 px-1.5 py-0.5 rounded-full font-bold flex items-center"><CheckCircleIcon class="w-3 h-3 mr-0.5"/> OK</span>
+                                            <span v-else class="ml-1 text-[10px] bg-red-100 text-red-700 px-1.5 py-0.5 rounded-full font-bold flex items-center"><ExclamationTriangleIcon class="w-3 h-3 mr-0.5"/> -{{ getGenStatus(alloc.subject?.name).missing }}</span>
+                                        </template>
+                                        <span class="text-[9px] font-bold px-1.5 py-0.5 rounded border ml-1" :class="{'bg-green-50 text-green-700 border-green-200': (alloc.teacher_total_load || 0) < 35, 'bg-orange-50 text-orange-700 border-orange-200': (alloc.teacher_total_load || 0) >= 35 && (alloc.teacher_total_load || 0) <= 40, 'bg-red-50 text-red-700 border-red-200': (alloc.teacher_total_load || 0) > 40}" :title="'Teacher total load: ' + (alloc.teacher_total_load || 0)">{{ alloc.teacher_total_load || 0 }}</span>
+                                    </div>
+                                </div>
+                                <div class="flex flex-col items-center">
+                                    <label class="text-[9px] text-gray-400 font-bold uppercase">Periods</label>
+                                    <input type="number" v-model.number="alloc.periods" min="1" max="15" class="w-10 h-7 text-center text-xs font-bold border-gray-200 rounded bg-gray-50 focus:ring-1 focus:ring-green-500 p-0" @mousedown.stop />
+                                    <span v-if="alloc.ministry_recommended" class="text-[8px] text-blue-500 font-bold mt-0.5">rec: {{ alloc.ministry_recommended }}</span>
+                                </div>
+                            </div>
+                        </div>
+                        <hr class="border-gray-200 my-2"/>
+                    </template>
+
+                    <!-- Basket Subjects Section (Grades 10-11) -->
+                    <template v-if="groupedAllocations.hasBaskets">
+                        <div class="mb-2">
+                            <div class="text-[10px] font-bold text-purple-700 uppercase tracking-wider mb-1.5 px-1 flex items-center">
+                                <span class="w-2 h-2 bg-purple-500 rounded-full mr-1.5"></span>
+                                කූඩ විෂයයන් / Basket Subjects (3 x 3 = 9 periods)
+                            </div>
+                            <div class="bg-purple-50 border border-purple-100 rounded-lg p-1.5 mb-2 text-[9px] text-purple-600">
+                                එක් කූඩයකට පීරියඩ 3ක් බැගින් / Each basket = 3 periods
+                            </div>
+                            <div v-for="alloc in groupedAllocations.baskets" :key="alloc.id"
+                                draggable="true" @dragstart="onDragStart($event, alloc)"
+                                class="p-2 mb-1.5 bg-white border border-gray-200 rounded-lg cursor-grab hover:shadow-md hover:border-purple-300 transition-all group relative border-l-4 flex items-center gap-2"
+                                :class="[
+                                    draggingItem?.id === alloc.id ? 'opacity-50' : '',
+                                    alloc.subject_category === 'basket_1' ? 'border-l-purple-500' :
+                                    alloc.subject_category === 'basket_2' ? 'border-l-pink-500' :
+                                    alloc.subject_category === 'basket_3' ? 'border-l-cyan-500' :
+                                    'border-l-purple-400'
+                                ]"
+                            >
+                                <div class="flex-1 min-w-0">
+                                    <div class="flex justify-between items-center mb-1">
+                                        <span class="font-bold text-gray-800 text-xs truncate" :title="alloc.subject?.name">{{ alloc.subject?.name }}</span>
+                                    </div>
+                                    <div v-if="alloc.subject_category && alloc.subject_category.startsWith('basket')" class="mb-1">
+                                        <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full" :class="{ 'bg-purple-100 text-purple-700': alloc.subject_category === 'basket_1', 'bg-pink-100 text-pink-700': alloc.subject_category === 'basket_2', 'bg-cyan-100 text-cyan-700': alloc.subject_category === 'basket_3' }">
+                                            {{ alloc.subject_category === 'basket_1' ? 'Basket I' : alloc.subject_category === 'basket_2' ? 'Basket II' : 'Basket III' }}
+                                        </span>
+                                    </div>
+                                    <div class="flex justify-between items-center mt-1">
+                                        <span class="text-[10px] bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded-full block w-fit truncate max-w-[120px]">{{ alloc.teacher?.name }}</span>
+                                        <template v-if="getGenStatus(alloc.subject?.name)">
+                                            <span v-if="getGenStatus(alloc.subject?.name) === 'success'" class="ml-1 text-[10px] bg-green-100 text-green-700 px-1.5 py-0.5 rounded-full font-bold flex items-center"><CheckCircleIcon class="w-3 h-3 mr-0.5"/> OK</span>
+                                            <span v-else class="ml-1 text-[10px] bg-red-100 text-red-700 px-1.5 py-0.5 rounded-full font-bold flex items-center"><ExclamationTriangleIcon class="w-3 h-3 mr-0.5"/> -{{ getGenStatus(alloc.subject?.name).missing }}</span>
+                                        </template>
+                                        <span class="text-[9px] font-bold px-1.5 py-0.5 rounded border ml-1" :class="{'bg-green-50 text-green-700 border-green-200': (alloc.teacher_total_load || 0) < 35, 'bg-orange-50 text-orange-700 border-orange-200': (alloc.teacher_total_load || 0) >= 35 && (alloc.teacher_total_load || 0) <= 40, 'bg-red-50 text-red-700 border-red-200': (alloc.teacher_total_load || 0) > 40}" :title="'Teacher total load: ' + (alloc.teacher_total_load || 0)">{{ alloc.teacher_total_load || 0 }}</span>
+                                    </div>
+                                </div>
+                                <div class="flex flex-col items-center">
+                                    <label class="text-[9px] text-gray-400 font-bold uppercase">Periods</label>
+                                    <input type="number" v-model.number="alloc.periods" min="1" max="10" class="w-10 h-7 text-center text-xs font-bold border-gray-200 rounded bg-gray-50 focus:ring-1 focus:ring-green-500 p-0" @mousedown.stop />
+                                    <span v-if="alloc.ministry_recommended" class="text-[8px] text-blue-500 font-bold mt-0.5">rec: {{ alloc.ministry_recommended }}</span>
+                                </div>
+                            </div>
+                        </div>
+                        <hr class="border-gray-200 my-2"/>
+                    </template>
+
+                    <!-- Core / Mandatory Subjects Section -->
+                    <div v-if="groupedAllocations.core.length > 0">
+                        <div class="text-[10px] font-bold text-blue-700 uppercase tracking-wider mb-1.5 px-1 flex items-center">
+                            <span class="w-2 h-2 bg-blue-500 rounded-full mr-1.5"></span>
+                            {{ groupedAllocations.isAL ? 'පොදු විෂයයන් / Common Subjects' : (groupedAllocations.hasBaskets ? 'මූලික විෂයයන් / Core Subjects' : 'විෂයයන් / Subjects') }}
+                        </div>
+                    </div>
+
+                    <div
+                        v-for="alloc in groupedAllocations.core"
                         :key="alloc.id"
                         draggable="true"
                         @dragstart="onDragStart($event, alloc)"
                         class="p-2 bg-white border border-gray-200 rounded-lg cursor-grab hover:shadow-md hover:border-green-300 transition-all group relative border-l-4 flex items-center gap-2"
                          :class="[
                              draggingItem?.id === alloc.id ? 'opacity-50' : '',
-                             alloc.subject_category === 'basket_1' ? 'border-l-purple-500' :
-                             alloc.subject_category === 'basket_2' ? 'border-l-pink-500' :
-                             alloc.subject_category === 'basket_3' ? 'border-l-cyan-500' :
-                             alloc.subject_category?.startsWith('al_') ? 'border-l-emerald-500' :
-                             'border-l-blue-400'
+                             alloc.subject_category?.startsWith('al_') ? 'border-l-emerald-500' : 'border-l-blue-400'
                          ]"
                     >
                         <div class="flex-1 min-w-0">
                             <div class="flex justify-between items-center mb-1">
                                 <span class="font-bold text-gray-800 text-xs truncate" :title="alloc.subject?.name">{{ alloc.subject?.name }}</span>
                             </div>
-                            <!-- Category Badge for basket subjects -->
-                            <div v-if="alloc.subject_category && alloc.subject_category.startsWith('basket')" class="mb-1">
-                                <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full"
-                                    :class="{
-                                        'bg-purple-100 text-purple-700': alloc.subject_category === 'basket_1',
-                                        'bg-pink-100 text-pink-700': alloc.subject_category === 'basket_2',
-                                        'bg-cyan-100 text-cyan-700': alloc.subject_category === 'basket_3',
-                                    }">
-                                    {{ alloc.subject_category === 'basket_1' ? 'Basket I' : alloc.subject_category === 'basket_2' ? 'Basket II' : 'Basket III' }}
-                                </span>
-                            </div>
                             <div class="flex justify-between items-center mt-1">
                                 <span class="text-[10px] bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded-full block w-fit truncate max-w-[120px]">
                                     {{ alloc.teacher?.name }}
                                 </span>
-                                
-                                <!-- Status Bagde (If Generated) -->
+
+                                <!-- Status Badge (If Generated) -->
                                 <template v-if="getGenStatus(alloc.subject?.name)">
                                     <span v-if="getGenStatus(alloc.subject?.name) === 'success'" class="ml-1 text-[10px] bg-green-100 text-green-700 px-1.5 py-0.5 rounded-full font-bold flex items-center">
                                         <CheckCircleIcon class="w-3 h-3 mr-0.5"/> OK
@@ -338,7 +540,7 @@ const autoGenerate = async () => {
                                         <ExclamationTriangleIcon class="w-3 h-3 mr-0.5"/> -{{ getGenStatus(alloc.subject?.name).missing }}
                                     </span>
                                 </template>
-                                
+
                                 <!-- Workload Badge -->
                                 <span class="text-[9px] font-bold px-1.5 py-0.5 rounded border ml-1"
                                     :class="{
@@ -352,18 +554,19 @@ const autoGenerate = async () => {
                                 </span>
                             </div>
                         </div>
-                        
+
                         <!-- Period Input -->
                         <div class="flex flex-col items-center">
                             <label class="text-[9px] text-gray-400 font-bold uppercase">Periods</label>
-                            <input 
-                                type="number" 
-                                v-model.number="alloc.periods" 
-                                min="1" 
-                                max="10" 
+                            <input
+                                type="number"
+                                v-model.number="alloc.periods"
+                                min="1"
+                                max="15"
                                 class="w-10 h-7 text-center text-xs font-bold border-gray-200 rounded bg-gray-50 focus:ring-1 focus:ring-green-500 p-0"
-                                @mousedown.stop 
+                                @mousedown.stop
                             />
+                            <span v-if="alloc.ministry_recommended" class="text-[8px] text-blue-500 font-bold mt-0.5">rec: {{ alloc.ministry_recommended }}</span>
                         </div>
                     </div>
                 </div>
@@ -373,9 +576,13 @@ const autoGenerate = async () => {
                     
                     <div class="flex justify-between items-center text-sm font-bold bg-white p-2 rounded-lg border border-gray-100 shadow-sm">
                         <span class="text-gray-600">Total Allocated:</span>
-                        <span :class="totalPeriodsRequested > 40 ? 'text-red-600' : 'text-green-600'">
-                            {{ totalPeriodsRequested }} / 40
+                        <span :class="totalPeriodsRequested > maxPeriodsForGrade ? 'text-red-600' : 'text-green-600'">
+                            {{ totalPeriodsRequested }} / {{ maxPeriodsForGrade }}
                         </span>
+                    </div>
+                    <!-- Ministry standard hint -->
+                    <div v-if="totalPeriodsRequested !== maxPeriodsForGrade && totalPeriodsRequested <= maxPeriodsForGrade" class="text-[9px] text-center text-gray-400">
+                        {{ maxPeriodsForGrade - totalPeriodsRequested }} periods remaining (Library/Non-Allocated)
                     </div>
 
                     <div class="flex items-center justify-between px-1 mb-2">
@@ -386,13 +593,13 @@ const autoGenerate = async () => {
                         </label>
                     </div>
 
-                    <button 
+                    <button
                         @click="autoGenerate"
-                        :disabled="loading || totalPeriodsRequested > 40"
+                        :disabled="loading || totalPeriodsRequested > maxPeriodsForGrade"
                         class="w-full py-2.5 px-3 bg-[#2d5a2d] hover:bg-[#244824] text-white rounded-lg text-sm font-bold shadow-sm transition-all flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         <ArrowPathIcon class="w-4 h-4 mr-2" :class="{'animate-spin': loading}" />
-                        {{ totalPeriodsRequested > 40 ? '⚠️ Over Capacity' : 'Auto Generate' }}
+                        {{ totalPeriodsRequested > maxPeriodsForGrade ? '⚠️ Over Capacity' : 'Auto Generate' }}
                     </button>
 
                     <!-- Print Menu -->
@@ -450,8 +657,9 @@ const autoGenerate = async () => {
                       </transition>
                     </Menu>
                     
-                    <div v-if="totalPeriodsRequested > 40" class="text-[10px] text-center text-red-500 font-bold">
-                        Reduce periods to max 40 to generate.
+                    <div v-if="totalPeriodsRequested > maxPeriodsForGrade" class="text-[10px] text-center text-red-500 font-bold">
+                        Reduce periods to max {{ maxPeriodsForGrade }} to generate.
+                        <br/>පීරියඩ {{ maxPeriodsForGrade }}ට අඩු කරන්න.
                     </div>
                 </div>
             </div>
@@ -501,7 +709,7 @@ const autoGenerate = async () => {
                                         <div v-if="gridMap[day.id]?.[slot.id]"
                                             class="h-full w-full bg-white border border-l-4 border-gray-200 rounded-md shadow-sm p-1.5 group hover:shadow-md transition-all flex flex-col justify-between"
                                             :class="{
-                                                'border-l-purple-500': gridMap[day.id][slot.id].subject_category === 'basket_1',
+                                                'border-l-purple-500': gridMap[day.id][slot.id].subject_category === 'basket_1' || gridMap[day.id][slot.id].subject_category === 'basket',
                                                 'border-l-pink-500': gridMap[day.id][slot.id].subject_category === 'basket_2',
                                                 'border-l-cyan-500': gridMap[day.id][slot.id].subject_category === 'basket_3',
                                                 'border-l-blue-500': !gridMap[day.id][slot.id].subject_category || gridMap[day.id][slot.id].subject_category === 'core',

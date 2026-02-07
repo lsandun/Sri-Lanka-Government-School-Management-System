@@ -330,62 +330,111 @@ class RealSchoolSeeder extends Seeder
      */
     private function assignOlCurriculum($grade, $classes, $subjects, $teachers): void
     {
-        // Core subjects — same for ALL classes
-        $coreSubjects = [
-            'Buddhism'         => 2,
-            'Sinhala Language' => 5,
-            'Mathematics'      => 6,
-            'Science'          => 5,
-            'English Language'  => 4,
-            'History'          => 2,
-        ];
+        $gradeLevel = (int) $grade->level;
 
-        // ALL basket subjects — registered in grade_subject pivot for workload visibility
-        $allBasket1 = ['Geography' => 3, 'Civic Education' => 3, 'Tamil Language' => 3, 'Business & Accounting Studies' => 3];
-        $allBasket2 = ['Eastern Music' => 3, 'Western Music' => 3, 'Art' => 3, 'Dancing' => 3, 'Drama & Theatre' => 3];
-        $allBasket3 = ['ICT' => 3, 'Health & Physical Education' => 3, 'Agriculture & Food Tech' => 3, 'Home Economics' => 3, 'Design & Technology' => 3];
+        // ============================================================
+        // EDUCATION MINISTRY STANDARD PERIOD ALLOCATION
+        // Grades 6-9: ALL subjects mandatory, NO baskets
+        // Grades 10-11: Core + 3 Baskets (one subject per basket per class)
+        // ============================================================
 
-        // Register ALL subjects (core + all baskets) in grade_subject pivot
-        $allSubjects = array_merge($coreSubjects, $allBasket1, $allBasket2, $allBasket3);
-        foreach ($allSubjects as $subName => $periods) {
-            $subject = $subjects[$subName] ?? null;
-            if (!$subject) continue;
-            $grade->subjects()->syncWithoutDetaching([
-                $subject->id => ['periods_per_week' => $periods, 'is_mandatory' => isset($coreSubjects[$subName])]
-            ]);
-        }
+        if ($gradeLevel >= 6 && $gradeLevel <= 9) {
+            // GRADES 6-9: All subjects are mandatory for every class
+            // Ministry standard: Religion 2, First Lang 5, English 5, Math 5,
+            // Science 5, History 2, Geography 2, Civic Ed 2,
+            // Applied Technical Skill 3, Aesthetic 3, Second Lang 2, Health & PE 2
+            // + Library 1, Non-Allocated 1/0 = 40 total
+            $mandatorySubjects = [
+                'Buddhism'                  => 2,
+                'Sinhala Language'          => 5,
+                'English Language'          => 5,
+                'Mathematics'               => 5,
+                'Science'                   => 5,
+                'History'                   => 2,
+                'Geography'                 => 2,
+                'Civic Education'           => 2,
+                'Design & Technology'       => 3,  // Applied Technical Skill
+                'Art'                       => 3,  // Aesthetic
+                'Health & Physical Education' => 2,
+            ];
 
-        // Per-class basket selections — DIFFERENT per class for manual testing
-        // Class A: Geography + Art + ICT
-        // Class B: Civic Education + Eastern Music + Health & PE
-        // Class C: Business & Accounting + Dancing + Agriculture
-        $basketPerClass = [
-            'A' => ['Geography', 'Art', 'ICT'],
-            'B' => ['Civic Education', 'Eastern Music', 'Health & Physical Education'],
-            'C' => ['Business & Accounting Studies', 'Dancing', 'Agriculture & Food Tech'],
-        ];
-
-        // Assign core subjects to ALL classes
-        foreach ($coreSubjects as $subName => $periods) {
-            $subject = $subjects[$subName] ?? null;
-            if (!$subject) continue;
-            foreach ($classes as $section => $cls) {
-                $teacher = $this->findTeacher($subName, $teachers);
-                if ($teacher) {
-                    $this->createAllocation($cls, $subject, $teacher['model'], $grade);
-                }
-            }
-        }
-
-        // Assign basket subjects PER CLASS (different selections)
-        foreach ($classes as $section => $cls) {
-            $basketNames = $basketPerClass[$section] ?? $basketPerClass['A'];
-            foreach ($basketNames as $subName) {
+            // Register in grade_subject pivot
+            foreach ($mandatorySubjects as $subName => $periods) {
                 $subject = $subjects[$subName] ?? null;
                 if (!$subject) continue;
-                $teacher = $this->findTeacher($subName, $teachers);
-                if ($teacher) {
-                    $this->createAllocation($cls, $subject, $teacher['model'], $grade);
+                $grade->subjects()->syncWithoutDetaching([
+                    $subject->id => ['periods_per_week' => $periods, 'is_mandatory' => true]
+                ]);
+            }
+
+            // Assign ALL mandatory subjects to ALL classes
+            foreach ($mandatorySubjects as $subName => $periods) {
+                $subject = $subjects[$subName] ?? null;
+                if (!$subject) continue;
+                foreach ($classes as $section => $cls) {
+                    $teacher = $this->findTeacher($subName, $teachers);
+                    if ($teacher) {
+                        $this->createAllocation($cls, $subject, $teacher['model'], $grade);
+                    }
+                }
+            }
+        } else {
+            // GRADES 10-11: Core subjects + 3 Basket subjects per class
+            // Ministry standard: Religion 2, First Lang 5, English 5, Math 6,
+            // Science 6/3, History 3, Basket×3 = 9, Library 1, Non-Allocated 3 = 40
+            $coreSubjects = [
+                'Buddhism'         => 2,
+                'Sinhala Language' => 5,
+                'English Language' => 5,
+                'Mathematics'      => 6,
+                'Science'          => ($gradeLevel == 10) ? 6 : 3,
+                'History'          => 3,
+            ];
+
+            // ALL basket subjects — registered in grade_subject pivot for workload visibility
+            $allBasket1 = ['Geography' => 3, 'Civic Education' => 3, 'Tamil Language' => 3, 'Business & Accounting Studies' => 3];
+            $allBasket2 = ['Eastern Music' => 3, 'Western Music' => 3, 'Art' => 3, 'Dancing' => 3, 'Drama & Theatre' => 3];
+            $allBasket3 = ['ICT' => 3, 'Health & Physical Education' => 3, 'Agriculture & Food Tech' => 3, 'Home Economics' => 3, 'Design & Technology' => 3];
+
+            // Register ALL subjects (core + all baskets) in grade_subject pivot
+            $allSubjects = array_merge($coreSubjects, $allBasket1, $allBasket2, $allBasket3);
+            foreach ($allSubjects as $subName => $periods) {
+                $subject = $subjects[$subName] ?? null;
+                if (!$subject) continue;
+                $grade->subjects()->syncWithoutDetaching([
+                    $subject->id => ['periods_per_week' => $periods, 'is_mandatory' => isset($coreSubjects[$subName])]
+                ]);
+            }
+
+            // Per-class basket selections — DIFFERENT per class
+            $basketPerClass = [
+                'A' => ['Geography', 'Art', 'ICT'],
+                'B' => ['Civic Education', 'Eastern Music', 'Health & Physical Education'],
+                'C' => ['Business & Accounting Studies', 'Dancing', 'Agriculture & Food Tech'],
+            ];
+
+            // Assign core subjects to ALL classes
+            foreach ($coreSubjects as $subName => $periods) {
+                $subject = $subjects[$subName] ?? null;
+                if (!$subject) continue;
+                foreach ($classes as $section => $cls) {
+                    $teacher = $this->findTeacher($subName, $teachers);
+                    if ($teacher) {
+                        $this->createAllocation($cls, $subject, $teacher['model'], $grade);
+                    }
+                }
+            }
+
+            // Assign basket subjects PER CLASS (one per basket)
+            foreach ($classes as $section => $cls) {
+                $basketNames = $basketPerClass[$section] ?? $basketPerClass['A'];
+                foreach ($basketNames as $subName) {
+                    $subject = $subjects[$subName] ?? null;
+                    if (!$subject) continue;
+                    $teacher = $this->findTeacher($subName, $teachers);
+                    if ($teacher) {
+                        $this->createAllocation($cls, $subject, $teacher['model'], $grade);
+                    }
                 }
             }
         }
@@ -393,24 +442,50 @@ class RealSchoolSeeder extends Seeder
 
     private function assignAlCurriculum($grade, $sciClass, $artsClass, $commClass, $techClass, $subjects, $teachers): void
     {
+        // EDUCATION MINISTRY STANDARD: A/L Period Allocation
+        // 3 Main Subjects × 10 = 30 periods
+        // General English = 6 periods
+        // GIT = 2 (Gr 12) / 0 (Gr 13)
+        // Non-Allocated = 2 (Gr 12) / 4 (Gr 13)
+        // Total = 40
+
+        $gradeLevel = (int) $grade->level;
+
         $streams = [
             'science' => [
                 'class'    => $sciClass,
-                'subjects' => ['Biology' => 8, 'Chemistry' => 8, 'Physics' => 8, 'General English' => 4],
+                'subjects' => ['Biology' => 10, 'Chemistry' => 10, 'Physics' => 10, 'General English' => 6],
             ],
             'arts' => [
                 'class'    => $artsClass,
-                'subjects' => ['Sinhala Literature' => 8, 'History' => 8, 'Political Science' => 8, 'General English' => 4],
+                'subjects' => ['Sinhala Literature' => 10, 'History' => 10, 'Political Science' => 10, 'General English' => 6],
             ],
             'commerce' => [
                 'class'    => $commClass,
-                'subjects' => ['Business Studies' => 8, 'Economics' => 8, 'Accounting' => 8, 'General English' => 4],
+                'subjects' => ['Business Studies' => 10, 'Economics' => 10, 'Accounting' => 10, 'General English' => 6],
             ],
             'tech' => [
                 'class'    => $techClass,
-                'subjects' => ['Engineering Technology' => 8, 'Science for Technology' => 8, 'Biosystems Technology' => 8, 'General English' => 4],
+                'subjects' => ['Engineering Technology' => 10, 'Science for Technology' => 10, 'Biosystems Technology' => 10, 'General English' => 6],
             ],
         ];
+
+        // Add GIT for Grade 12 only
+        if ($gradeLevel == 12) {
+            $gitSubject = $subjects['General Info. Tech'] ?? null;
+            if ($gitSubject) {
+                $grade->subjects()->syncWithoutDetaching([
+                    $gitSubject->id => ['periods_per_week' => 2]
+                ]);
+                // Add GIT to all A/L classes
+                foreach ([$sciClass, $artsClass, $commClass, $techClass] as $cls) {
+                    $teacher = $this->findTeacher('General Info. Tech', $teachers);
+                    if ($teacher) {
+                        $this->createAllocation($cls, $gitSubject, $teacher['model'], $grade);
+                    }
+                }
+            }
+        }
 
         foreach ($streams as $streamName => $stream) {
             foreach ($stream['subjects'] as $subName => $periods) {

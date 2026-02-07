@@ -136,6 +136,7 @@ class TimetableController extends Controller
                 return [
                     'id' => $grade->id,
                     'name' => $grade->name,
+                    'level' => $grade->level,
                     'classes' => $grade->classes->map(fn($c) => [
                         'id' => $c->id,
                         'name' => $c->name

@@ -399,7 +399,8 @@ class TimetableService
             'days' => $days,
             'slots' => $slots,
             'timetable' => $mappedEntries,
-            'allocations' => $allocations
+            'allocations' => $allocations,
+            'grade_level' => $schoolClass ? (int) $schoolClass->grade->level : null,
         ];
     }
 }
