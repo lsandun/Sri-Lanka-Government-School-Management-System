@@ -368,6 +368,8 @@ class TimetableService
             ->groupBy('teacher_id')
             ->pluck('total', 'teacher_id');
 
+        $gradeLevel = $schoolClass ? (int) $schoolClass->grade->level : null;
+
         $allocations->transform(function ($alloc) use ($gradeSubjects, $teacherLoads) {
             $subject = $gradeSubjects->get($alloc->subject_id);
             $alloc->saved_periods = $subject
@@ -376,8 +378,39 @@ class TimetableService
             $alloc->teacher_total_load = $teacherLoads[$alloc->teacher_id] ?? 0;
             $alloc->subject_category = $alloc->subject->category ?? null;
             $alloc->subject_category_label = $alloc->subject->category_label ?? null;
+            $alloc->basket_group = $alloc->subject->basket_group ?? null;
             return $alloc;
         });
+
+        // For Grades 10-11: Build basket info (which subjects belong to which basket)
+        $basketInfo = [];
+        if ($gradeLevel >= 10 && $gradeLevel <= 11) {
+            $basketSubjects = Subject::where('category', 'basket')
+                ->whereNotNull('basket_group')
+                ->orderBy('basket_group')
+                ->orderBy('name')
+                ->get(['id', 'name', 'code', 'basket_group', 'category_label']);
+
+            $basketNames = [
+                1 => 'කූඩය I / Basket I',
+                2 => 'කූඩය II / Basket II',
+                3 => 'කූඩය III / Basket III',
+            ];
+
+            foreach ([1, 2, 3] as $group) {
+                $subjects = $basketSubjects->where('basket_group', $group)->values();
+                $basketInfo[$group] = [
+                    'name' => $basketNames[$group],
+                    'group' => $group,
+                    'periods' => 3,
+                    'subjects' => $subjects->map(fn($s) => [
+                        'id' => $s->id,
+                        'name' => $s->name,
+                        'code' => $s->code,
+                    ])->toArray(),
+                ];
+            }
+        }
 
         $mappedEntries = [];
         foreach ($entries as $entry) {
@@ -387,6 +420,7 @@ class TimetableService
                 'subject_color' => optional($entry->subject)->color,
                 'subject_category' => optional($entry->subject)->category,
                 'subject_category_label' => optional($entry->subject)->category_label,
+                'basket_group' => optional($entry->subject)->basket_group,
                 'teacher_name' => optional($entry->teacher)->full_name ?? '-',
                 'teacher' => $entry->teacher ? [
                     'id' => $entry->teacher->id,
@@ -400,7 +434,8 @@ class TimetableService
             'slots' => $slots,
             'timetable' => $mappedEntries,
             'allocations' => $allocations,
-            'grade_level' => $schoolClass ? (int) $schoolClass->grade->level : null,
+            'grade_level' => $gradeLevel,
+            'basket_info' => $basketInfo,
         ];
     }
 }
