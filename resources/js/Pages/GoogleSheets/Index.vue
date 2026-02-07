@@ -268,9 +268,10 @@ const statusColors = {
                                 <td class="px-2 py-1 border">Male</td>
                                 <td class="px-2 py-1 border">0771234567</td>
                                 <td class="px-2 py-1 border">Teacher</td>
-                                <td class="px-2 py-1 border">2-I</td>
+                                <td class="px-2 py-1 border">Class 2-I</td>
                                 <td class="px-2 py-1 border">EPF001</td>
-                                <td class="px-2 py-1 border">PEN001</td>
+                                <td class="px-2 py-1 border">REG001</td>
+                                <td class="px-2 py-1 border">2025-01-01</td>
                                 <td class="px-2 py-1 border">Mathematics, Science</td>
                             </tr>
                         </table>

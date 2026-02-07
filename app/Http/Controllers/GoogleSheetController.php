@@ -166,11 +166,11 @@ class GoogleSheetController extends Controller
         } else {
             $headers = ['Emp Number', 'Full Name', 'NIC', 'Gender', 'Phone', 'Designation', 'Service Grade', 'EPF No', 'Teacher Reg No', 'Salary Increment Date', 'Subjects'];
             $sampleRows = [
-                ['E12345', 'Mr. Anura Perera', '851234567V', 'Male', '0771234567', 'Teacher', '2-I', 'EPF001', 'REG001', '2025-01-01', 'Mathematics, Combined Mathematics'],
-                ['E12346', 'Mrs. Kumari Silva', '882345678V', 'Female', '0769876543', 'Teacher', '2-II', 'EPF002', 'REG002', '2024-05-15', 'Mathematics, Science'],
-                ['E12347', 'Ms. Fathima Azwer', '901234567V', 'Female', '0712345678', 'Teacher', '2-II', 'EPF003', 'REG003', '2023-10-10', 'English Language, General English'],
-                ['E12348', 'Mr. Kasun Dias', '881122334V', 'Male', '0751122334', 'Teacher', '3-I', 'EPF004', 'REG004', '2026-02-01', 'Art, Dancing'],
-                ['E12349', 'Mrs. Ranjani Kumari', '791234567V', 'Female', '0789988776', 'Teacher', '2-II', 'EPF005', 'REG005', '2025-11-20', 'History, Civic Education'],
+                ['E12345', 'Mr. Anura Perera', '851234567V', 'Male', '0771234567', 'Teacher', 'Class 2-I', 'EPF001', 'REG001', '2025-01-01', 'Mathematics, Combined Mathematics'],
+                ['E12346', 'Mrs. Kumari Silva', '882345678V', 'Female', '0769876543', 'Teacher', 'Class 2-II', 'EPF002', 'REG002', '2024-05-15', 'Mathematics, Science'],
+                ['E12347', 'Ms. Fathima Azwer', '901234567V', 'Female', '0712345678', 'Teacher', 'Class 2-II', 'EPF003', 'REG003', '2023-10-10', 'English Language, General English'],
+                ['E12348', 'Mr. Kasun Dias', '881122334V', 'Male', '0751122334', 'Teacher', 'Class 3-I', 'EPF004', 'REG004', '2026-02-01', 'Art, Dancing'],
+                ['E12349', 'Mrs. Ranjani Kumari', '791234567V', 'Female', '0789988776', 'Teacher', 'Class 2-II', 'EPF005', 'REG005', '2025-11-20', 'History, Civic Education'],
             ];
             $filename = 'teacher_template.csv';
         }
