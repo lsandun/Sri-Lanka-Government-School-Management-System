@@ -17,6 +17,13 @@ class NativeAppServiceProvider implements ProvidesPhpIni
             $this->initializeDatabase();
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::error('Desktop app database init failed: ' . $e->getMessage());
+            \Illuminate\Support\Facades\Log::error('Stack trace: ' . $e->getTraceAsString());
+            
+            // Show error to user instead of silent failure
+            \Native\Laravel\Facades\Dialog::message()
+                ->title('Database Initialization Error')
+                ->message('Failed to initialize the database. Please check the logs for details.\n\nError: ' . $e->getMessage())
+                ->show();
         }
 
         Window::open()
@@ -24,7 +31,8 @@ class NativeAppServiceProvider implements ProvidesPhpIni
             ->height(800)
             ->minWidth(1024)
             ->minHeight(600)
-            ->title('Sri Lanka Government School Management System');
+            ->title('Sri Lanka Government School Management System')
+            ->autoHideMenuBar(true);
     }
 
     /**
@@ -42,17 +50,23 @@ class NativeAppServiceProvider implements ProvidesPhpIni
 
             touch($databasePath);
 
+            \Illuminate\Support\Facades\Log::info('First launch detected - initializing database...');
+
             // Run migrations
-            \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
+            $migrateResult = \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
+            \Illuminate\Support\Facades\Log::info('Migrations completed', ['exit_code' => $migrateResult]);
 
             // Seed with fresh data (admin users + settings only, no demo data)
-            \Illuminate\Support\Facades\Artisan::call('db:seed', [
+            $seedResult = \Illuminate\Support\Facades\Artisan::call('db:seed', [
                 '--class' => 'Database\\Seeders\\FreshSeeder',
                 '--force' => true,
             ]);
+            \Illuminate\Support\Facades\Log::info('Database seeding completed', ['exit_code' => $seedResult]);
         } else {
             // Run any pending migrations on app update
-            \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
+            \Illuminate\Support\Facades\Log::info('Running pending migrations...');
+            $migrateResult = \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
+            \Illuminate\Support\Facades\Log::info('Migrations completed', ['exit_code' => $migrateResult]);
         }
     }
 
