@@ -13,28 +13,48 @@ class NativeAppServiceProvider implements ProvidesPhpIni
      */
     public function boot(): void
     {
-        // Get the database path from NativePHP storage
+        try {
+            $this->initializeDatabase();
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('Desktop app database init failed: ' . $e->getMessage());
+        }
+
+        Window::open()
+            ->width(1280)
+            ->height(800)
+            ->minWidth(1024)
+            ->minHeight(600)
+            ->title('Sri Lanka Government School Management System')
+            ->rememberState();
+    }
+
+    /**
+     * Initialize the SQLite database on first launch.
+     */
+    protected function initializeDatabase(): void
+    {
         $databasePath = \Native\Laravel\Facades\Storage::databasePath('database.sqlite');
-        
-        // Check if database file exists
+
         if (!file_exists($databasePath)) {
-            // Ensure the directory exists
             $directory = dirname($databasePath);
             if (!is_dir($directory)) {
                 mkdir($directory, 0755, true);
             }
-            
-            // Create empty database file
+
             touch($databasePath);
-            
-            // Run migrations on first launch
+
+            // Run migrations
             \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
-            
-            // Run seeders to populate default data (admin users, settings, etc.)
-            \Illuminate\Support\Facades\Artisan::call('db:seed', ['--force' => true]);
+
+            // Seed with fresh data (admin users + settings only, no demo data)
+            \Illuminate\Support\Facades\Artisan::call('db:seed', [
+                '--class' => 'Database\\Seeders\\FreshSeeder',
+                '--force' => true,
+            ]);
+        } else {
+            // Run any pending migrations on app update
+            \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
         }
-        
-        Window::open();
     }
 
     /**
@@ -43,6 +63,10 @@ class NativeAppServiceProvider implements ProvidesPhpIni
     public function phpIni(): array
     {
         return [
+            'memory_limit' => '512M',
+            'post_max_size' => '100M',
+            'upload_max_filesize' => '100M',
+            'max_execution_time' => '300',
         ];
     }
 }
