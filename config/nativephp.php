@@ -81,7 +81,6 @@ return [
      * You may use glob / wildcard patterns here.
      */
     'cleanup_exclude_files' => [
-        'build',
         'temp',
         'content',
         'node_modules',
