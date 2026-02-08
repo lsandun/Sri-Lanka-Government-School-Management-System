@@ -37,6 +37,14 @@ class HandleInertiaRequests extends Middleware
     {
         $user = $request->user();
 
+        try {
+            $appSettings = \Illuminate\Support\Facades\Schema::hasTable('settings')
+                ? \App\Models\SystemSetting::all()->pluck('value', 'key')
+                : collect();
+        } catch (\Throwable $e) {
+            $appSettings = collect();
+        }
+
         return [
             ...parent::share($request),
             'auth' => [
@@ -47,7 +55,7 @@ class HandleInertiaRequests extends Middleware
                     'role' => $user->role ?? 'assistant',
                 ] : null,
             ],
-            'app_settings' => \App\Models\SystemSetting::all()->pluck('value', 'key'),
+            'app_settings' => $appSettings,
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
