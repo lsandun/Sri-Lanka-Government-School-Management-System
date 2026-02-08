@@ -11,7 +11,15 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // When running as a NativePHP desktop app, force file-based drivers
+        // to avoid database dependency issues during startup
+        if (env('NATIVEPHP_RUNNING')) {
+            config([
+                'session.driver' => 'file',
+                'cache.default' => 'file',
+                'queue.default' => 'sync',
+            ]);
+        }
     }
 
     /**
