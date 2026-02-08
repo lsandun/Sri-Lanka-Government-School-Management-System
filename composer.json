@@ -76,6 +76,10 @@
         "native:dev": [
             "Composer\\Config::disableProcessTimeout",
             "npx concurrently -k -c \"#93c5fd,#c4b5fd\" \"php artisan native:serve --no-interaction\" \"npm run dev\" --names=app,vite"
+        ],
+        "native:build": [
+            "Composer\\Config::disableProcessTimeout",
+            "@php artisan native:build"
         ]
     },
     "extra": {

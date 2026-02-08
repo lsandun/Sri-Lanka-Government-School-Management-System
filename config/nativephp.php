@@ -86,6 +86,13 @@ return [
         'content',
         'node_modules',
         '*/tests',
+        '.git',
+        '.github',
+        '.env.example',
+        'build_log.txt',
+        'README.md',
+        'phpunit.xml',
+        '.editorconfig',
     ],
 
     /**
@@ -97,7 +104,7 @@ return [
          * updater will only work when your application is bundled
          * for production.
          */
-        'enabled' => env('NATIVEPHP_UPDATER_ENABLED', true),
+        'enabled' => env('NATIVEPHP_UPDATER_ENABLED', false),
 
         /**
          * The updater provider to use.
@@ -144,7 +151,7 @@ return [
     'queue_workers' => [
         'default' => [
             'queues' => ['default'],
-            'memory_limit' => 128,
+            'memory_limit' => 256,
             'timeout' => 60,
             'sleep' => 3,
         ],
@@ -154,11 +161,11 @@ return [
      * Define your own scripts to run before and after the build process.
      */
     'prebuild' => [
-        // 'npm run build',
+        'npm run build',
     ],
 
     'postbuild' => [
-        // 'rm -rf public/build',
+        //
     ],
 
     /**
