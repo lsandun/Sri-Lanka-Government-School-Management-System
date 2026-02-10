@@ -54,10 +54,30 @@ class TeacherController extends Controller
 
         $timetableCount = \App\Models\TimetableEntry::where('teacher_id', $teacher->id)->count();
 
+        // Unavailability data for the grid
+        $days = \App\Models\WeekDay::where('is_working_day', true)->orderBy('day_number')->get(['id', 'name', 'day_number']);
+        $periods = \App\Models\TimeSlot::where('is_break', false)
+            ->where('is_assembly', false)
+            ->orderBy('slot_number')
+            ->get(['id', 'slot_number', 'start_time', 'end_time', 'label']);
+
+        $blocked = \App\Models\TeacherUnavailability::where('teacher_id', $teacher->id)
+            ->get(['id', 'day_id', 'period_id', 'reason'])
+            ->map(fn($b) => [
+                'id' => $b->id,
+                'key' => "{$b->day_id}_{$b->period_id}",
+                'reason' => $b->reason,
+            ]);
+
         return Inertia::render('Teachers/Show', [
             'teacher' => $teacher,
             'allocations' => $allocations,
             'weeklyPeriods' => $timetableCount,
+            'unavailability' => [
+                'days' => $days,
+                'periods' => $periods,
+                'blocked' => $blocked,
+            ],
         ]);
     }
 

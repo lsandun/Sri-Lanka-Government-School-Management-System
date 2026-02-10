@@ -1,11 +1,129 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, usePage } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { ref, computed, watch } from 'vue';
+import axios from 'axios';
+import {
+    XMarkIcon,
+    CheckIcon,
+    TrashIcon,
+    CalendarDaysIcon,
+} from '@heroicons/vue/24/outline';
 
-const props = defineProps({ teacher: Object, allocations: Array, weeklyPeriods: Number });
+const props = defineProps({
+    teacher: Object,
+    allocations: Array,
+    weeklyPeriods: Number,
+    unavailability: Object, // { days, periods, blocked }
+});
 const isAdmin = computed(() => usePage().props.auth?.user?.role === 'admin');
 const t = computed(() => props.teacher);
+
+// Unavailability state
+const blockedMap = ref({});
+const saving = ref(false);
+const feedback = ref(null);
+const reasonModal = ref(false);
+const pendingSlot = ref(null);
+const reasonText = ref('');
+const showUnavailability = ref(false);
+
+// Initialize blocked map from props
+const initBlockedMap = () => {
+    const map = {};
+    if (props.unavailability?.blocked) {
+        props.unavailability.blocked.forEach(b => {
+            map[b.key] = { id: b.id, reason: b.reason };
+        });
+    }
+    blockedMap.value = map;
+};
+initBlockedMap();
+
+const blockedCount = computed(() => Object.keys(blockedMap.value).length);
+const days = computed(() => props.unavailability?.days || []);
+const periods = computed(() => props.unavailability?.periods || []);
+
+const isBlocked = (dayId, periodId) => !!blockedMap.value[`${dayId}_${periodId}`];
+const getBlockReason = (dayId, periodId) => blockedMap.value[`${dayId}_${periodId}`]?.reason || null;
+
+const formatTime = (time) => time ? time.substring(0, 5) : '';
+
+const toggleSlot = async (dayId, periodId) => {
+    saving.value = true;
+    const key = `${dayId}_${periodId}`;
+    const wasBlocked = isBlocked(dayId, periodId);
+
+    try {
+        await axios.post(route('teacher-unavailability.toggle'), {
+            teacher_id: t.value.id,
+            day_id: dayId,
+            period_id: periodId,
+            reason: null,
+        });
+
+        if (wasBlocked) {
+            delete blockedMap.value[key];
+        } else {
+            blockedMap.value[key] = { id: null, reason: null };
+        }
+        blockedMap.value = { ...blockedMap.value };
+    } catch (err) {
+        feedback.value = { type: 'error', message: 'Failed to toggle slot.' };
+    } finally {
+        saving.value = false;
+    }
+};
+
+const rightClickSlot = (e, dayId, periodId) => {
+    e.preventDefault();
+    pendingSlot.value = { dayId, periodId };
+    reasonText.value = getBlockReason(dayId, periodId) || '';
+    reasonModal.value = true;
+};
+
+const confirmWithReason = async () => {
+    if (!pendingSlot.value) return;
+    saving.value = true;
+    const { dayId, periodId } = pendingSlot.value;
+    const key = `${dayId}_${periodId}`;
+
+    try {
+        if (isBlocked(dayId, periodId)) {
+            await axios.post(route('teacher-unavailability.toggle'), {
+                teacher_id: t.value.id, day_id: dayId, period_id: periodId,
+            });
+        }
+        await axios.post(route('teacher-unavailability.toggle'), {
+            teacher_id: t.value.id, day_id: dayId, period_id: periodId,
+            reason: reasonText.value || null,
+        });
+        blockedMap.value[key] = { id: null, reason: reasonText.value || null };
+        blockedMap.value = { ...blockedMap.value };
+    } catch (err) {
+        console.error('Block with reason failed', err);
+    } finally {
+        saving.value = false;
+        reasonModal.value = false;
+        pendingSlot.value = null;
+        reasonText.value = '';
+    }
+};
+
+const clearAll = async () => {
+    if (blockedCount.value === 0) return;
+    if (!confirm(`Clear all ${blockedCount.value} blocked slots for ${t.value.full_name}?`)) return;
+    saving.value = true;
+    try {
+        await axios.post(route('teacher-unavailability.clear'), { teacher_id: t.value.id });
+        blockedMap.value = {};
+        feedback.value = { type: 'success', message: 'All blocks cleared.' };
+    } catch (err) {
+        feedback.value = { type: 'error', message: 'Failed to clear blocks.' };
+    } finally {
+        saving.value = false;
+    }
+};
 </script>
 
 <template>
@@ -88,6 +206,114 @@ const t = computed(() => props.teacher);
                                 </div>
                             </div>
                             <p v-else class="text-sm text-gray-400 italic">No allocations</p>
+
+                            <!-- Unavailability Summary -->
+                            <div v-if="isAdmin" class="mt-3">
+                                <div class="flex items-center justify-between">
+                                    <h4 class="text-xs font-bold text-gray-500 uppercase flex items-center gap-1">
+                                        <CalendarDaysIcon class="w-3.5 h-3.5" />
+                                        Unavailability
+                                    </h4>
+                                    <span class="text-xs font-bold px-2 py-0.5 rounded-full"
+                                        :class="blockedCount > 0 ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'">
+                                        {{ blockedCount }} slot{{ blockedCount !== 1 ? 's' : '' }}
+                                    </span>
+                                </div>
+                                <button
+                                    @click="showUnavailability = !showUnavailability"
+                                    class="mt-1.5 w-full text-xs font-medium text-center py-1.5 rounded-lg transition-colors"
+                                    :class="showUnavailability ? 'bg-red-50 text-red-700 border border-red-200 hover:bg-red-100' : 'bg-gray-100 text-gray-600 border border-gray-200 hover:bg-gray-200'">
+                                    {{ showUnavailability ? 'Hide Grid' : 'Manage Unavailability' }}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Unavailability Grid (expandable, admin only) -->
+                    <div v-if="isAdmin && showUnavailability" class="mt-6 pt-6 border-t">
+                        <div class="flex items-center justify-between mb-4">
+                            <div class="flex items-center gap-2">
+                                <CalendarDaysIcon class="w-5 h-5 text-gray-600" />
+                                <h3 class="font-bold text-gray-800">Unavailability Grid</h3>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button
+                                    v-if="blockedCount > 0"
+                                    @click="clearAll"
+                                    :disabled="saving"
+                                    class="inline-flex items-center gap-1 px-3 py-1.5 bg-red-50 text-red-700 rounded-md text-xs font-medium hover:bg-red-100 border border-red-200 transition-colors disabled:opacity-50">
+                                    <TrashIcon class="w-3.5 h-3.5" />
+                                    Clear All
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="bg-blue-50 border border-blue-200 rounded-lg p-3 text-xs text-blue-800 mb-4">
+                            Click to block/unblock. Right-click to add a reason. Blocked slots are respected by the timetable generator.
+                        </div>
+
+                        <div class="overflow-x-auto">
+                            <table class="w-full border-collapse">
+                                <thead>
+                                    <tr>
+                                        <th class="p-2 text-xs font-medium text-gray-500 text-left w-24">Period</th>
+                                        <th v-for="day in days" :key="day.id" class="p-2 text-xs font-medium text-gray-700 text-center min-w-[90px]">
+                                            {{ day.name }}
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr v-for="period in periods" :key="period.id">
+                                        <td class="p-2 text-xs text-gray-600 border-t border-gray-100">
+                                            <div class="font-medium">{{ period.label }}</div>
+                                            <div class="text-gray-400 text-[10px]">{{ formatTime(period.start_time) }}-{{ formatTime(period.end_time) }}</div>
+                                        </td>
+                                        <td v-for="day in days" :key="day.id" class="p-1 border-t border-gray-100 text-center">
+                                            <button
+                                                @click="toggleSlot(day.id, period.id)"
+                                                @contextmenu="rightClickSlot($event, day.id, period.id)"
+                                                :disabled="saving"
+                                                class="w-full h-10 rounded-md border-2 transition-all duration-150 text-xs font-medium relative group"
+                                                :class="isBlocked(day.id, period.id)
+                                                    ? 'bg-red-100 border-red-400 text-red-700 hover:bg-red-200 shadow-inner'
+                                                    : 'bg-green-50 border-green-200 text-green-600 hover:bg-green-100 hover:border-green-400'"
+                                                :title="isBlocked(day.id, period.id)
+                                                    ? (getBlockReason(day.id, period.id) || 'Blocked - Click to unblock')
+                                                    : 'Available - Click to block'"
+                                            >
+                                                <template v-if="isBlocked(day.id, period.id)">
+                                                    <XMarkIcon class="w-4 h-4 mx-auto" />
+                                                    <span v-if="getBlockReason(day.id, period.id)" class="absolute bottom-0 left-0 right-0 text-[8px] truncate px-0.5">
+                                                        {{ getBlockReason(day.id, period.id) }}
+                                                    </span>
+                                                </template>
+                                                <template v-else>
+                                                    <CheckIcon class="w-4 h-4 mx-auto opacity-30 group-hover:opacity-60" />
+                                                </template>
+                                            </button>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- Legend -->
+                        <div class="mt-3 flex items-center gap-6 text-xs text-gray-500">
+                            <div class="flex items-center gap-1.5">
+                                <div class="w-3 h-3 rounded bg-green-50 border-2 border-green-200"></div>
+                                Available
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <div class="w-3 h-3 rounded bg-red-100 border-2 border-red-400"></div>
+                                Blocked
+                            </div>
+                            <div class="text-gray-400">Right-click to add a reason</div>
+                        </div>
+
+                        <!-- Feedback -->
+                        <div v-if="feedback" class="mt-3 p-3 rounded-lg text-sm"
+                             :class="feedback.type === 'success' ? 'bg-green-50 text-green-800 border border-green-200' : 'bg-red-50 text-red-800 border border-red-200'">
+                            {{ feedback.message }}
                         </div>
                     </div>
 
@@ -97,5 +323,34 @@ const t = computed(() => props.teacher);
                 </div>
             </div>
         </div>
+
+        <!-- Reason Modal -->
+        <Teleport to="body">
+            <div v-if="reasonModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+                <div class="bg-white rounded-lg shadow-xl w-full max-w-sm mx-4 p-5">
+                    <h3 class="font-semibold text-gray-800 mb-3">Block Reason (Optional)</h3>
+                    <input
+                        v-model="reasonText"
+                        type="text"
+                        placeholder="e.g., Staff meeting, Personal leave..."
+                        class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                        @keyup.enter="confirmWithReason"
+                        autofocus
+                    />
+                    <div class="flex gap-2 mt-4">
+                        <button
+                            @click="confirmWithReason"
+                            class="flex-1 px-4 py-2 bg-red-600 text-white rounded-md text-sm font-medium hover:bg-red-700 transition-colors">
+                            Block Slot
+                        </button>
+                        <button
+                            @click="reasonModal = false; pendingSlot = null;"
+                            class="px-4 py-2 bg-gray-100 text-gray-700 rounded-md text-sm font-medium hover:bg-gray-200 transition-colors">
+                            Cancel
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
     </AuthenticatedLayout>
 </template>
