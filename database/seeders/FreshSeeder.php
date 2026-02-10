@@ -32,6 +32,8 @@ class FreshSeeder extends Seeder
                 'password' => Hash::make('admin123'),
                 'role' => 'admin',
                 'is_active' => true,
+                'email_verified_at' => now(),
+                'remember_token' => \Illuminate\Support\Str::random(10),
             ]
         );
 
@@ -42,6 +44,8 @@ class FreshSeeder extends Seeder
                 'password' => Hash::make('assist123'),
                 'role' => 'assistant',
                 'is_active' => true,
+                'email_verified_at' => now(),
+                'remember_token' => \Illuminate\Support\Str::random(10),
             ]
         );
 
