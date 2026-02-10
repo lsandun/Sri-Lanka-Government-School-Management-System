@@ -18,12 +18,6 @@ class NativeAppServiceProvider implements ProvidesPhpIni
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::error('Desktop app database init failed: ' . $e->getMessage());
             \Illuminate\Support\Facades\Log::error('Stack trace: ' . $e->getTraceAsString());
-            
-            // Show error to user instead of silent failure
-            \Native\Laravel\Facades\Dialog::message()
-                ->title('Database Initialization Error')
-                ->message('Failed to initialize the database. Please check the logs for details.\n\nError: ' . $e->getMessage())
-                ->show();
         }
 
         Window::open()
@@ -40,7 +34,8 @@ class NativeAppServiceProvider implements ProvidesPhpIni
      */
     protected function initializeDatabase(): void
     {
-        $databasePath = \Native\Laravel\Facades\Storage::databasePath('database.sqlite');
+        $databasePath = config('database.connections.sqlite.database')
+            ?: database_path('database.sqlite');
 
         if (!file_exists($databasePath)) {
             $directory = dirname($databasePath);
