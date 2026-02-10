@@ -14,20 +14,24 @@ class FreshSeeder extends Seeder
     public function run(): void
     {
         // 1. Create Default Users
-        User::factory()->create([
+        User::create([
             'name' => 'Principal',
             'email' => 'admin@school.local',
             'password' => Hash::make('admin123'),
             'role' => 'admin',
             'is_active' => true,
+            'email_verified_at' => now(),
+            'remember_token' => \Illuminate\Support\Str::random(10),
         ]);
 
-        User::factory()->create([
+        User::create([
             'name' => 'Assistant',
             'email' => 'assistant@school.local',
             'password' => Hash::make('assist123'),
             'role' => 'assistant',
             'is_active' => true,
+            'email_verified_at' => now(),
+            'remember_token' => \Illuminate\Support\Str::random(10),
         ]);
 
         // 2. Import Default Settings
