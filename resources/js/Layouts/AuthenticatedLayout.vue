@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
-import { HomeIcon, UserGroupIcon, AcademicCapIcon, Cog6ToothIcon, BriefcaseIcon, CalendarIcon, ClipboardDocumentListIcon, CloudArrowDownIcon, DocumentChartBarIcon, PresentationChartBarIcon } from '@heroicons/vue/24/outline';
+import { HomeIcon, UserGroupIcon, AcademicCapIcon, Cog6ToothIcon, BriefcaseIcon, CalendarIcon, ClipboardDocumentListIcon, CloudArrowDownIcon, DocumentChartBarIcon, PresentationChartBarIcon, CalendarDaysIcon } from '@heroicons/vue/24/outline';
 
 const showingNavigationDropdown = ref(false);
 const showingUserDropdown = ref(false);
@@ -21,6 +21,7 @@ const navItems = computed(() => {
     // Admin-only items
     if (isAdmin.value) {
         items.push(
+            { name: 'Teacher Availability', route: 'teacher-unavailability.index', icon: CalendarDaysIcon },
             { name: 'Academic Year', route: 'academic-years.index', icon: ClipboardDocumentListIcon },
             { name: 'Google Sheets', route: 'google-sheets.index', icon: CloudArrowDownIcon },
             { name: 'Result Analysis', route: 'result-analysis.index', icon: PresentationChartBarIcon },
