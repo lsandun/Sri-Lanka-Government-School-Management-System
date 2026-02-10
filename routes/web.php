@@ -201,6 +201,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/page-data', [TimetableController::class, 'getPageData'])->name('page-data');
         Route::get('/class', [TimetableController::class, 'getTimetable'])->name('class');
         Route::get('/check-conflicts', [TimetableController::class, 'checkConflicts']);
+        Route::get('/slot-unavailability', [TimetableController::class, 'getSlotUnavailability'])->name('slot-unavailability');
         Route::get('/print-view', [PrintController::class, 'printView'])->name('print-view');
 
         Route::get('/generation-status', [TimetableController::class, 'generationStatus'])->name('generation-status');

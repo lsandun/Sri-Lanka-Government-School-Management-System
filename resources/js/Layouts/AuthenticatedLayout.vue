@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
-import { HomeIcon, UserGroupIcon, AcademicCapIcon, Cog6ToothIcon, BriefcaseIcon, CalendarIcon, ClipboardDocumentListIcon, CloudArrowDownIcon, DocumentChartBarIcon, PresentationChartBarIcon, CalendarDaysIcon } from '@heroicons/vue/24/outline';
+import { HomeIcon, UserGroupIcon, AcademicCapIcon, Cog6ToothIcon, BriefcaseIcon, CalendarIcon, ClipboardDocumentListIcon, CloudArrowDownIcon, DocumentChartBarIcon, PresentationChartBarIcon } from '@heroicons/vue/24/outline';
 
 const showingNavigationDropdown = ref(false);
 const showingUserDropdown = ref(false);
@@ -21,7 +21,6 @@ const navItems = computed(() => {
     // Admin-only items
     if (isAdmin.value) {
         items.push(
-            { name: 'Teacher Availability', route: 'teacher-unavailability.index', icon: CalendarDaysIcon },
             { name: 'Academic Year', route: 'academic-years.index', icon: ClipboardDocumentListIcon },
             { name: 'Google Sheets', route: 'google-sheets.index', icon: CloudArrowDownIcon },
             { name: 'Result Analysis', route: 'result-analysis.index', icon: PresentationChartBarIcon },
@@ -42,8 +41,8 @@ const flash = computed(() => usePage().props.flash);
 <template>
     <div class="min-h-screen bg-gray-100 flex">
         <!-- Sidebar -->
-        <aside class="fixed inset-y-0 left-0 w-64 bg-[#2c5f2d] text-white transition-transform duration-300 transform md:translate-x-0 z-40 shadow-2xl"
-             :class="showingNavigationDropdown ? 'translate-x-0' : '-translate-x-full md:translate-x-0'">
+        <aside class="fixed inset-y-0 left-0 w-64 bg-[#2c5f2d] text-white transition-transform duration-300 transform md:translate-x-0 z-40 shadow-2xl flex flex-col"
+             :class="showingNavigationDropdown ? 'translate-x-0' : '-translate-x-full md:translate-x-0'"
             
             <!-- Logo Area -->
             <div class="flex items-center justify-center min-h-[5rem] py-4 bg-[#1e4420]/50 border-b border-[#3a7a3b]/30 backdrop-blur-sm px-3 text-center transition-all duration-300">
@@ -61,7 +60,7 @@ const flash = computed(() => usePage().props.flash);
             </div>
 
             <!-- Navigation Links -->
-            <nav class="mt-5 px-2 space-y-2">
+            <nav class="mt-5 px-2 space-y-2 flex-1 overflow-y-auto">
                 <Link v-for="item in navItems" :key="item.name" :href="route(item.route)"
                     :class="[
                         route().current(item.route + '*')

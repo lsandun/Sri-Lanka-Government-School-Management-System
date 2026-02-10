@@ -416,4 +416,54 @@ class TimetableController extends Controller
 
         return response()->json($status);
     }
+
+    /**
+     * Get unavailable teachers for a specific day/period slot.
+     * Used by the timetable grid to show who is unavailable when clicking an empty cell.
+     */
+    public function getSlotUnavailability(Request $request)
+    {
+        $request->validate([
+            'day_id' => 'required|exists:week_days,id',
+            'period_id' => 'required|exists:time_slots,id',
+            'class_id' => 'required|exists:classes,id',
+        ]);
+
+        // Get all teachers allocated to this class
+        $allocatedTeachers = \App\Models\ClassSubjectTeacher::where('class_id', $request->class_id)
+            ->with(['teacher:id,full_name,designation', 'subject:id,name'])
+            ->get();
+
+        $teacherIds = $allocatedTeachers->pluck('teacher_id')->unique()->toArray();
+
+        // Get unavailabilities for these teachers at this slot
+        $unavailable = \App\Models\TeacherUnavailability::where('day_id', $request->day_id)
+            ->where('period_id', $request->period_id)
+            ->whereIn('teacher_id', $teacherIds)
+            ->with('teacher:id,full_name,designation')
+            ->get();
+
+        // Get teachers already scheduled at this slot (busy in other classes)
+        $busy = \App\Models\TimetableEntry::where('week_day_id', $request->day_id)
+            ->where('time_slot_id', $request->period_id)
+            ->whereIn('teacher_id', $teacherIds)
+            ->where('class_id', '!=', $request->class_id)
+            ->with(['teacher:id,full_name', 'schoolClass:id,name'])
+            ->get();
+
+        return response()->json([
+            'unavailable' => $unavailable->map(fn($u) => [
+                'teacher_id' => $u->teacher_id,
+                'teacher_name' => $u->teacher->full_name ?? '-',
+                'designation' => $u->teacher->designation ?? '',
+                'reason' => $u->reason,
+            ]),
+            'busy' => $busy->map(fn($b) => [
+                'teacher_id' => $b->teacher_id,
+                'teacher_name' => $b->teacher->full_name ?? '-',
+                'class_name' => $b->schoolClass->name ?? '-',
+            ]),
+            'total_allocated' => count($teacherIds),
+        ]);
+    }
 }

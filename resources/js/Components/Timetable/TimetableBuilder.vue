@@ -16,6 +16,7 @@ import {
 import CopyTimetableModal from './CopyTimetableModal.vue';
 import { Menu, MenuButton, MenuItems, MenuItem } from '@headlessui/vue';
 import { PrinterIcon, ChevronDownIcon } from '@heroicons/vue/20/solid';
+import { XCircleIcon } from '@heroicons/vue/24/solid';
 
 const props = defineProps({
     classId: Number,
@@ -539,6 +540,35 @@ const syncAestheticsGlobally = async () => {
         alert(msg);
     } finally {
         loading.value = false;
+    }
+};
+
+// Slot unavailability popup
+const slotPopup = ref(null); // { dayId, periodId, dayName, slotLabel, loading, data }
+const showSlotPopup = ref(false);
+
+const onEmptyCellClick = async (day, slot) => {
+    if (draggingItem.value) return; // Don't open popup during drag
+    slotPopup.value = {
+        dayId: day.id,
+        periodId: slot.id,
+        dayName: day.name,
+        slotLabel: `${slot.start_time.slice(0,5)} - ${slot.end_time.slice(0,5)}`,
+        loading: true,
+        data: null,
+    };
+    showSlotPopup.value = true;
+
+    try {
+        const res = await axios.get(route('timetable.slot-unavailability'), {
+            params: { day_id: day.id, period_id: slot.id, class_id: props.classId }
+        });
+        slotPopup.value.data = res.data;
+    } catch (err) {
+        console.error('Failed to fetch slot info', err);
+        slotPopup.value.data = { unavailable: [], busy: [], total_allocated: 0 };
+    } finally {
+        slotPopup.value.loading = false;
     }
 };
 
@@ -1086,8 +1116,11 @@ const autoGenerate = async () => {
                                             </div>
                                         </div>
 
-                                        <div v-else class="h-full w-full flex items-center justify-center opacity-0 hover:opacity-100" 
-                                            :class="draggingItem ? 'opacity-100 bg-green-50/30 border-2 border-dashed border-green-200 rounded-lg' : ''">
+                                        <div v-else
+                                            @click="onEmptyCellClick(day, slot)"
+                                            class="h-full w-full flex items-center justify-center cursor-pointer rounded-lg transition-all"
+                                            :class="draggingItem ? 'opacity-100 bg-green-50/30 border-2 border-dashed border-green-200' : 'opacity-0 hover:opacity-100 hover:bg-gray-50'"
+                                        >
                                             <PlusIcon class="w-5 h-5 text-gray-300" />
                                         </div>
                                     </td>
@@ -1100,8 +1133,76 @@ const autoGenerate = async () => {
         </template>
     </div>
 
-    <GenerationSummaryModal 
-        :show="showResultModal" 
+    <!-- Slot Unavailability Popup -->
+    <Teleport to="body">
+        <div v-if="showSlotPopup && slotPopup" class="fixed inset-0 z-50 flex items-center justify-center bg-black/30" @click.self="showSlotPopup = false">
+            <div class="bg-white rounded-xl shadow-2xl w-full max-w-md mx-4 overflow-hidden">
+                <div class="bg-gray-50 px-5 py-3 border-b flex items-center justify-between">
+                    <div>
+                        <h3 class="font-bold text-gray-800 text-sm">Slot Info</h3>
+                        <p class="text-xs text-gray-500">{{ slotPopup.dayName }} | {{ slotPopup.slotLabel }}</p>
+                    </div>
+                    <button @click="showSlotPopup = false" class="text-gray-400 hover:text-gray-600">
+                        <XCircleIcon class="w-5 h-5" />
+                    </button>
+                </div>
+
+                <div class="p-5">
+                    <div v-if="slotPopup.loading" class="flex items-center justify-center py-6">
+                        <div class="animate-spin rounded-full h-6 w-6 border-b-2 border-[#2d5a2d]"></div>
+                    </div>
+
+                    <template v-else-if="slotPopup.data">
+                        <!-- Unavailable teachers (hard constraint) -->
+                        <div v-if="slotPopup.data.unavailable.length > 0" class="mb-4">
+                            <h4 class="text-xs font-bold text-red-700 uppercase tracking-wider mb-2 flex items-center gap-1">
+                                <span class="w-2 h-2 bg-red-500 rounded-full"></span>
+                                Unavailable Teachers ({{ slotPopup.data.unavailable.length }})
+                            </h4>
+                            <div class="space-y-1.5">
+                                <div v-for="t in slotPopup.data.unavailable" :key="'u-' + t.teacher_id"
+                                    class="flex items-center justify-between px-3 py-2 bg-red-50 border border-red-100 rounded-lg text-xs">
+                                    <div>
+                                        <span class="font-bold text-gray-800">{{ t.teacher_name }}</span>
+                                        <span v-if="t.designation" class="text-gray-400 ml-1">{{ t.designation }}</span>
+                                    </div>
+                                    <span v-if="t.reason" class="text-red-600 text-[10px] font-medium">{{ t.reason }}</span>
+                                    <span v-else class="text-red-500 text-[10px]">Blocked</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Busy teachers (in other classes) -->
+                        <div v-if="slotPopup.data.busy.length > 0" class="mb-4">
+                            <h4 class="text-xs font-bold text-orange-700 uppercase tracking-wider mb-2 flex items-center gap-1">
+                                <span class="w-2 h-2 bg-orange-500 rounded-full"></span>
+                                Busy in Other Classes ({{ slotPopup.data.busy.length }})
+                            </h4>
+                            <div class="space-y-1.5">
+                                <div v-for="t in slotPopup.data.busy" :key="'b-' + t.teacher_id"
+                                    class="flex items-center justify-between px-3 py-2 bg-orange-50 border border-orange-100 rounded-lg text-xs">
+                                    <span class="font-bold text-gray-800">{{ t.teacher_name }}</span>
+                                    <span class="text-orange-600 text-[10px] font-medium">Teaching {{ t.class_name }}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Summary -->
+                        <div v-if="slotPopup.data.unavailable.length === 0 && slotPopup.data.busy.length === 0"
+                            class="text-center py-4 text-sm text-green-700">
+                            All {{ slotPopup.data.total_allocated }} allocated teachers are available for this slot.
+                        </div>
+                        <div v-else class="text-xs text-gray-500 text-center pt-2 border-t">
+                            {{ slotPopup.data.total_allocated - slotPopup.data.unavailable.length - slotPopup.data.busy.length }} of {{ slotPopup.data.total_allocated }} allocated teachers available
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </div>
+    </Teleport>
+
+    <GenerationSummaryModal
+        :show="showResultModal"
         :results="lastGenResult"
         :changes="generationChanges"
         :pre-gen-counts="preGenCounts"
