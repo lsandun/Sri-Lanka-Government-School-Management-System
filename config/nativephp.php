@@ -8,7 +8,7 @@ return [
      */
     'version' => env('NATIVEPHP_APP_VERSION', '1.0.0'),
 
-    'icon' => public_path('logo.ico'),
+    'icon' => resource_path('icon.ico'),
 
     /**
      * The ID of your application. This should be a unique identifier
