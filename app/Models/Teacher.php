@@ -77,4 +77,9 @@ class Teacher extends Model
     {
         return $this->hasMany(ClassSubjectTeacher::class);
     }
+
+    public function unavailabilities()
+    {
+        return $this->hasMany(TeacherUnavailability::class);
+    }
 }
