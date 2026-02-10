@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use Native\Laravel\Facades\Window;
+use Native\Laravel\Facades\Menu;
 use Native\Laravel\Contracts\ProvidesPhpIni;
 
 class NativeAppServiceProvider implements ProvidesPhpIni
@@ -20,13 +21,15 @@ class NativeAppServiceProvider implements ProvidesPhpIni
             \Illuminate\Support\Facades\Log::error('Stack trace: ' . $e->getTraceAsString());
         }
 
+        // Remove the default Electron menu bar (File, Edit, View, etc.)
+        Menu::create();
+
         Window::open()
             ->width(1280)
             ->height(800)
             ->minWidth(1024)
             ->minHeight(600)
-            ->title('Sri Lanka Government School Management System')
-            ->autoHideMenuBar(true);
+            ->title('Sri Lanka Government School Management System');
     }
 
     /**
@@ -37,31 +40,28 @@ class NativeAppServiceProvider implements ProvidesPhpIni
         $databasePath = config('database.connections.sqlite.database')
             ?: database_path('database.sqlite');
 
+        $directory = dirname($databasePath);
+        if (!is_dir($directory)) {
+            mkdir($directory, 0755, true);
+        }
+
         if (!file_exists($databasePath)) {
-            $directory = dirname($databasePath);
-            if (!is_dir($directory)) {
-                mkdir($directory, 0755, true);
-            }
-
             touch($databasePath);
+        }
 
-            \Illuminate\Support\Facades\Log::info('First launch detected - initializing database...');
+        // Always run pending migrations
+        \Illuminate\Support\Facades\Log::info('Running migrations...');
+        $migrateResult = \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
+        \Illuminate\Support\Facades\Log::info('Migrations completed', ['exit_code' => $migrateResult]);
 
-            // Run migrations
-            $migrateResult = \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
-            \Illuminate\Support\Facades\Log::info('Migrations completed', ['exit_code' => $migrateResult]);
-
-            // Seed with fresh data (admin users + settings only, no demo data)
+        // Seed default users if none exist (handles fresh install + empty DB from build)
+        if (\App\Models\User::count() === 0) {
+            \Illuminate\Support\Facades\Log::info('No users found - seeding default data...');
             $seedResult = \Illuminate\Support\Facades\Artisan::call('db:seed', [
                 '--class' => 'Database\\Seeders\\FreshSeeder',
                 '--force' => true,
             ]);
             \Illuminate\Support\Facades\Log::info('Database seeding completed', ['exit_code' => $seedResult]);
-        } else {
-            // Run any pending migrations on app update
-            \Illuminate\Support\Facades\Log::info('Running pending migrations...');
-            $migrateResult = \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
-            \Illuminate\Support\Facades\Log::info('Migrations completed', ['exit_code' => $migrateResult]);
         }
     }
 
