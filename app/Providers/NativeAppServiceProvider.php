@@ -29,7 +29,8 @@ class NativeAppServiceProvider implements ProvidesPhpIni
             ->height(800)
             ->minWidth(1024)
             ->minHeight(600)
-            ->title('Sri Lanka Government School Management System');
+            ->title('Sri Lanka Government School Management System')
+            ->icon(resource_path('images/icon.png'));
     }
 
     /**
