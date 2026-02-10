@@ -1,5 +1,6 @@
 <script setup>
 import { Head, useForm } from '@inertiajs/vue3';
+import { ref } from 'vue';
 
 defineProps({
     canResetPassword: {
@@ -15,6 +16,8 @@ const form = useForm({
     password: '',
     remember: false,
 });
+
+const showPassword = ref(false);
 
 const submit = () => {
     form.post(route('login'), {
@@ -94,13 +97,29 @@ const submit = () => {
                             </div>
                             <input
                                 id="password"
-                                type="password"
-                                class="bg-gray-50 border border-gray-200 text-gray-900 text-sm rounded-xl focus:ring-[#2c5f2d] focus:border-[#2c5f2d] block w-full pl-10 p-3 transition-all duration-200 focus:bg-white focus:shadow-md outline-none"
+                                :type="showPassword ? 'text' : 'password'"
+                                class="bg-gray-50 border border-gray-200 text-gray-900 text-sm rounded-xl focus:ring-[#2c5f2d] focus:border-[#2c5f2d] block w-full pl-10 pr-10 p-3 transition-all duration-200 focus:bg-white focus:shadow-md outline-none"
                                 v-model="form.password"
                                 required
                                 autocomplete="current-password"
                                 placeholder="••••••••"
                             />
+                            <button
+                                type="button"
+                                @click="showPassword = !showPassword"
+                                class="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-[#2c5f2d] focus:outline-none"
+                            >
+                                <!-- Eye Off Icon (when visible) -->
+                                <svg v-if="showPassword" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                                    <path fill-rule="evenodd" d="M3.707 2.293a1 1 0 00-1.414 1.414l14 14a1 1 0 001.414-1.414l-1.473-1.473A10.014 10.014 0 0019.542 10C18.268 5.943 14.478 3 10 3a9.958 9.958 0 00-4.512 1.074l-1.78-1.781zm4.261 4.26l1.514 1.515a2.003 2.003 0 012.45 2.45l1.514 1.514a4 4 0 00-5.478-5.478z" clip-rule="evenodd" />
+                                    <path d="M12.454 16.697L9.75 13.992a4 4 0 01-3.742-3.741L2.335 6.578A9.98 9.98 0 00.458 10c1.274 4.057 5.065 7 9.542 7 .847 0 1.669-.105 2.454-.303z" />
+                                </svg>
+                                <!-- Eye Icon (when hidden) -->
+                                <svg v-else xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                                    <path d="M10 12a2 2 0 100-4 2 2 0 000 4z" />
+                                    <path fill-rule="evenodd" d="M.458 10C1.732 5.943 5.522 3 10 3s8.268 2.943 9.542 7c-1.274 4.057-5.064 7-9.542 7S1.732 14.057.458 10zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clip-rule="evenodd" />
+                                </svg>
+                            </button>
                         </div>
                         <div v-if="form.errors.password" class="mt-2 text-sm text-red-600 flex items-center">
                             <svg class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
@@ -142,7 +161,7 @@ const submit = () => {
             
             <div class="px-8 py-4 bg-gray-50 border-t border-gray-100 text-center">
                 <p class="text-xs text-gray-500">
-                    AM/Rajagalathanna Maha Vidyalaya - Padiyathalawa, Ampara
+                    AM/Rajagalathanna Maha Vidyalaya - Ampara
                 </p>
             </div>
         </div>
