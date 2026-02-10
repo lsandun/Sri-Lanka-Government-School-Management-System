@@ -8,6 +8,8 @@ return [
      */
     'version' => env('NATIVEPHP_APP_VERSION', '1.0.0'),
 
+    'icon' => public_path('logo.ico'),
+
     /**
      * The ID of your application. This should be a unique identifier
      * usually in the form of a reverse domain name.
