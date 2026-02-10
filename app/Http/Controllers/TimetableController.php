@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\TimetableService;
+use App\Jobs\GenerateTimetableJob;
 use App\Models\SchoolClass;
 use App\Models\WeekDay;
 use App\Models\TimeSlot;
@@ -11,6 +12,7 @@ use App\Models\Allocation;
 use App\Models\TimetableEntry;
 use App\Models\SystemSetting;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 
 class TimetableController extends Controller
@@ -321,5 +323,97 @@ class TimetableController extends Controller
         \App\Models\TimetableEntry::whereIn('class_id', $request->class_ids)->delete();
 
         return response()->json(['success' => true, 'message' => 'Timetables cleared for selected classes.']);
+    }
+
+    /**
+     * Auto-generate timetables for ALL classes in a grade.
+     */
+    public function autoGenerateGrade(Request $request)
+    {
+        $request->validate([
+            'grade_id' => 'required|exists:grades,id',
+            'subject_periods' => 'nullable|array',
+            'allow_over_allocation' => 'boolean',
+            'use_queue' => 'boolean',
+        ]);
+
+        $gradeId = $request->grade_id;
+        $periods = $request->input('subject_periods', []);
+        $allowOver = $request->boolean('allow_over_allocation', false);
+
+        if ($request->boolean('use_queue', false)) {
+            GenerateTimetableJob::dispatch('grade', $gradeId, $periods, $allowOver);
+
+            return response()->json([
+                'success' => true,
+                'queued' => true,
+                'status_key' => GenerateTimetableJob::statusKey('grade', $gradeId),
+                'message' => 'Timetable generation queued. Poll /timetable/generation-status for progress.',
+            ]);
+        }
+
+        $result = $this->service->autoGenerateGrade($gradeId, $periods, $allowOver);
+
+        return response()->json($result);
+    }
+
+    /**
+     * Dispatch auto-generation to the queue (for heavy loads).
+     */
+    public function autoGenerateQueued(Request $request)
+    {
+        $request->validate([
+            'class_id' => 'required|exists:classes,id',
+            'subject_periods' => 'nullable|array',
+            'allow_over_allocation' => 'boolean',
+        ]);
+
+        $classId = $request->class_id;
+        $periods = $request->input('subject_periods', []);
+        $allowOver = $request->boolean('allow_over_allocation', false);
+
+        // Persist user preferences
+        if (!empty($periods)) {
+            $schoolClass = SchoolClass::with('grade')->find($classId);
+            $grade = $schoolClass->grade;
+
+            foreach ($periods as $allocId => $count) {
+                $alloc = \App\Models\ClassSubjectTeacher::find($allocId);
+                if ($alloc && $grade) {
+                    $grade->subjects()->syncWithoutDetaching([
+                        $alloc->subject_id => ['periods_per_week' => intval($count)]
+                    ]);
+                }
+            }
+        }
+
+        GenerateTimetableJob::dispatch('class', $classId, $periods, $allowOver);
+
+        return response()->json([
+            'success' => true,
+            'queued' => true,
+            'status_key' => GenerateTimetableJob::statusKey('class', $classId),
+            'message' => 'Timetable generation queued for background processing.',
+        ]);
+    }
+
+    /**
+     * Poll the status of a queued generation job.
+     */
+    public function generationStatus(Request $request)
+    {
+        $request->validate([
+            'mode' => 'required|in:class,grade',
+            'target_id' => 'required|integer',
+        ]);
+
+        $key = GenerateTimetableJob::statusKey($request->mode, $request->target_id);
+        $status = Cache::get($key);
+
+        if (!$status) {
+            return response()->json(['status' => 'not_found', 'message' => 'No generation job found.']);
+        }
+
+        return response()->json($status);
     }
 }

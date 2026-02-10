@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\TimetableEntry;
+use App\Models\TeacherUnavailability;
 use App\Models\WeekDay;
 use App\Models\TimeSlot;
 use App\Models\ClassSubjectTeacher;
@@ -96,19 +97,24 @@ class TimetableService
     /**
      * Auto-generate timetable for a class.
      *
-     * Advanced Constraint-Satisfaction Algorithm:
-     * ============================================
-     * Phase 1: Constraint-tightness ordering (hardest subjects first)
-     * Phase 2: Greedy multi-pass placement with day-spread
-     * Phase 3: Swap-based conflict resolution (when teacher is busy)
-     * Phase 4: Chain-swap resolution (2-level deep swaps)
-     * Phase 5: Gap filling (optional)
+     * Advanced Heuristic Scheduling Algorithm (aSc-style):
+     * ====================================================
+     * Priority 1: Hard Constraints (Teacher Unavailability)
+     *   - Load teacher_unavailabilities and block those slots entirely.
      *
-     * Techniques from real-world school scheduling:
-     * - Teacher availability matrix pre-computation
-     * - Constraint propagation for slot narrowing
-     * - Kempe chain swaps for conflict resolution
-     * - Simulated-annealing style multi-restart on failures
+     * Priority 2: Parallel/Basket Subjects (Most Critical)
+     *   - Identify basket subjects for the grade.
+     *   - Find common time slots where ALL assigned teachers are free.
+     *   - Lock these slots simultaneously for ALL classes in the grade.
+     *
+     * Priority 3: Double Periods
+     *   - For subjects needing double periods, assign 2 consecutive slots on same day.
+     *   - Falls back to single periods if consecutive not available (soft constraint).
+     *
+     * Priority 4: Remaining Single Periods
+     *   - Constraint-tightness ordering → Greedy multi-pass → Swap resolution → Chain-swap.
+     *
+     * Techniques: constraint propagation, Kempe chain swaps, simulated-annealing restarts.
      */
     public function autoGenerate(int $classId, array $subjectPeriods = [], bool $allowOverAllocation = false, ?int $academicYearId = null): array
     {
@@ -145,6 +151,21 @@ class TimetableService
         // 4. Build in-memory conflict maps (ONE DB query for ALL timetable entries)
         [$teacherSlotMap, $classSlotMap] = $this->buildConflictMaps($academicYearId);
 
+        // ================================================================
+        // PRIORITY 1: HARD CONSTRAINTS — TEACHER UNAVAILABILITY
+        // Load all teacher unavailabilities and inject them into the
+        // teacher slot map so they are treated as occupied (immovable).
+        // ================================================================
+        $teacherIds = $allocations->pluck('teacher_id')->unique()->toArray();
+        $unavailabilityMap = TeacherUnavailability::buildBlockedMap($teacherIds);
+
+        foreach ($unavailabilityMap as $key => $v) {
+            // Key format: "teacherId_dayId_periodId" — same as teacherSlotMap
+            $teacherSlotMap[$key] = true;
+        }
+
+        Log::info("Priority 1: Loaded " . count($unavailabilityMap) . " teacher unavailability blocks for class {$classId}.");
+
         // 5. Get working days and academic slots
         $days = WeekDay::where('is_working_day', true)->orderBy('day_number')->get();
         $slots = TimeSlot::where('is_break', false)->where('is_assembly', false)->orderBy('slot_number')->get();
@@ -173,10 +194,61 @@ class TimetableService
         }
 
         // ================================================================
-        // PHASE 1: CONSTRAINT-TIGHTNESS ORDERING
-        // Schedule subjects with fewer available slots first (most constrained)
-        // This dramatically reduces conflicts in later placements.
+        // PRIORITY 2: PARALLEL / BASKET SUBJECTS
+        // These MUST be scheduled first at common time slots across all
+        // classes in the grade so that parallel streaming works.
         // ================================================================
+        $basketAllocations = collect();
+        $regularAllocations = collect();
+        $gradeLevel = $schoolClass ? (int) $schoolClass->grade->level : null;
+
+        foreach ($allocations as $alloc) {
+            if ($alloc->subject && $alloc->subject->category === 'basket') {
+                $basketAllocations->push($alloc);
+            } else {
+                $regularAllocations->push($alloc);
+            }
+        }
+
+        if ($basketAllocations->isNotEmpty() && $schoolClass && $schoolClass->grade) {
+            $this->scheduleBasketSubjectsForGrade(
+                $schoolClass->grade->id, $classId, $basketAllocations,
+                $teacherSlotMap, $classSlotMap, $placementCounts,
+                $daySubjectCounts, $teacherDayCounts,
+                $dayIds, $slotIds, $academicYearId
+            );
+
+            Log::info("Priority 2: Scheduled " . $basketAllocations->count() . " basket allocations for class {$classId}.");
+        }
+
+        // ================================================================
+        // PRIORITY 3: DOUBLE PERIODS
+        // For subjects requiring double periods (needed >= 4, or subject
+        // default_periods >= 4), try to place 2 consecutive slots on the
+        // same day. This is a soft constraint — falls back to singles.
+        // ================================================================
+        $doublePeriodAllocs = $regularAllocations->filter(function ($alloc) {
+            return $alloc->needed >= 4;
+        });
+
+        if ($doublePeriodAllocs->isNotEmpty()) {
+            $this->scheduleDoublePeriods(
+                $classId, $doublePeriodAllocs,
+                $teacherSlotMap, $classSlotMap, $placementCounts,
+                $daySubjectCounts, $teacherDayCounts,
+                $dayIds, $slotIds, $numDays, $academicYearId
+            );
+
+            Log::info("Priority 3: Attempted double periods for " . $doublePeriodAllocs->count() . " subjects.");
+        }
+
+        // ================================================================
+        // PRIORITY 4: REMAINING SINGLE PERIODS
+        // Use constraint-tightness ordering + greedy multi-pass + swap/chain-swap
+        // to fill all remaining unplaced periods.
+        // ================================================================
+
+        // Phase 4A: Constraint-tightness ordering
         $teacherAvailability = [];
         foreach ($allocations as $alloc) {
             $available = 0;
@@ -191,30 +263,22 @@ class TimetableService
             $teacherAvailability[$alloc->id] = $available;
         }
 
-        // Sort: fewest available slots first (most constrained), then most periods needed
         $sortedAllocIds = $allocations->sortBy(function ($alloc) use ($teacherAvailability, $placementCounts) {
             $remaining = $alloc->needed - ($placementCounts[$alloc->id] ?? 0);
             $available = $teacherAvailability[$alloc->id] ?? 0;
-            // Tightness ratio: how constrained is this allocation?
-            // Lower ratio = harder to place = should go first
             $ratio = $remaining > 0 ? ($available / $remaining) : 999;
             return $ratio;
         })->pluck('id')->toArray();
 
         $allocById = $allocations->keyBy('id');
 
-        // ================================================================
-        // PHASE 2: GREEDY MULTI-PASS PLACEMENT WITH DAY-SPREAD
-        // Place subjects in constraint-tight order across a well-distributed grid
-        // ================================================================
+        // Phase 4B: Greedy multi-pass placement with day-spread
         $allocatedCount = 0;
         $maxPasses = 5;
 
         for ($pass = 1; $pass <= $maxPasses; $pass++) {
             $passAllocated = 0;
 
-            // Build interleaved grid positions for even day-spread
-            // Instead of Mon-all then Tue-all, interleave: Mon-P1, Tue-P1, Wed-P1, Mon-P2...
             $gridPositions = [];
             foreach ($slotIds as $slotId) {
                 $dayOrder = $dayIds;
@@ -224,10 +288,8 @@ class TimetableService
                 }
             }
 
-            // On pass > 2, shuffle for randomized exploration
             if ($pass > 2) shuffle($gridPositions);
 
-            // Re-sort allocations by remaining need (most remaining first) within constraint order
             $orderedAllocs = collect($sortedAllocIds)->map(fn($id) => $allocById[$id])->sortByDesc(function ($alloc) use ($placementCounts) {
                 return $alloc->needed - ($placementCounts[$alloc->id] ?? 0);
             })->values();
@@ -245,21 +307,17 @@ class TimetableService
                         continue;
                     }
 
-                    // Spread across days: limit per subject per day
                     $dsk = "{$alloc->subject_id}_{$dayId}";
                     $dayCount = $daySubjectCounts[$dsk] ?? 0;
                     $maxPerDay = max(1, ceil($alloc->needed / max(1, $numDays)));
-                    // Allow 1 extra in later passes to resolve tight schedules
                     $limit = ($pass <= 2) ? $maxPerDay : min($maxPerDay + 1, 3);
                     if ($dayCount >= $limit) continue;
 
-                    // Teacher max periods per day check
                     $tdk = "{$alloc->teacher_id}_{$dayId}";
                     $teacherDayLoad = $teacherDayCounts[$tdk] ?? 0;
                     $maxTeacherPerDay = $alloc->teacher->max_periods_per_day ?? 7;
                     if ($teacherDayLoad >= $maxTeacherPerDay) continue;
 
-                    // Place it
                     $this->placeEntry($classId, $alloc, $slotId, $dayId, $academicYearId,
                         $teacherSlotMap, $classSlotMap, $placementCounts, $daySubjectCounts, $teacherDayCounts);
                     $passAllocated++;
@@ -272,12 +330,7 @@ class TimetableService
             if ($allMet || $passAllocated === 0) break;
         }
 
-        // ================================================================
-        // PHASE 3: SWAP-BASED CONFLICT RESOLUTION
-        // For any unplaced subject, find a slot where teacher IS free but
-        // class is occupied, then try to relocate the occupant elsewhere.
-        // This is the key technique that achieves 100% placement.
-        // ================================================================
+        // Phase 4C: Swap-based conflict resolution
         if (!$this->allAllocsMet($allocations, $placementCounts)) {
             $swapResolved = $this->resolveBySwapping(
                 $classId, $allocations, $placementCounts, $daySubjectCounts, $teacherDayCounts,
@@ -286,11 +339,7 @@ class TimetableService
             $allocatedCount += $swapResolved;
         }
 
-        // ================================================================
-        // PHASE 4: CHAIN-SWAP RESOLUTION (2-level deep)
-        // If simple swaps failed, try chain swaps: move A→B's slot, B→C's slot, C→free
-        // This resolves the hardest conflicts like shared teachers across classes.
-        // ================================================================
+        // Phase 4D: Chain-swap resolution (2-level deep)
         if (!$this->allAllocsMet($allocations, $placementCounts)) {
             $chainResolved = $this->resolveByChainSwap(
                 $classId, $allocations, $placementCounts, $daySubjectCounts, $teacherDayCounts,
@@ -299,9 +348,7 @@ class TimetableService
             $allocatedCount += $chainResolved;
         }
 
-        // ================================================================
-        // PHASE 5: GAP FILLING (optional - fill remaining empty slots)
-        // ================================================================
+        // Phase 4E: Gap filling (optional)
         $unresolvedConflicts = [];
         if ($allowOverAllocation) {
             foreach ($days as $day) {
@@ -329,26 +376,23 @@ class TimetableService
             }
         }
 
-        // 9. Fallback: Place remaining unscheduled subjects in ANY available slot
-        // This improves success rate when strict constraints prevent optimal placement
+        // Fallback: Place remaining unscheduled subjects in ANY available slot
         foreach ($allocations as $alloc) {
             $placed = $placementCounts[$alloc->id] ?? 0;
             $needed = $alloc->needed;
-            
+
             if ($placed < $needed) {
                 $remaining = $needed - $placed;
-                
-                // Try to place remaining periods in any free slot
+
                 foreach ($days as $day) {
                     if ($remaining <= 0) break;
-                    
+
                     foreach ($slots as $slot) {
                         if ($remaining <= 0) break;
-                        
-                        // Check if slot is free for both class and teacher
+
                         if (!isset($classSlotMap["{$classId}_{$day->id}_{$slot->id}"]) &&
                             !isset($teacherSlotMap["{$alloc->teacher_id}_{$day->id}_{$slot->id}"])) {
-                            
+
                             TimetableEntry::create([
                                 'class_id' => $classId,
                                 'subject_id' => $alloc->subject_id,
@@ -357,7 +401,7 @@ class TimetableService
                                 'week_day_id' => $day->id,
                                 'academic_year_id' => $academicYearId
                             ]);
-                            
+
                             $this->markOccupied($classId, $alloc->teacher_id, $slot->id, $day->id, $teacherSlotMap, $classSlotMap);
                             $placementCounts[$alloc->id] = ($placementCounts[$alloc->id] ?? 0) + 1;
                             $remaining--;
@@ -367,23 +411,19 @@ class TimetableService
             }
         }
 
-        // 10. Auto-sync aesthetic subjects within the same grade
-        // This ensures all classes in the same grade have aesthetics at the same time
+        // Auto-sync aesthetic subjects within the same grade
         $schoolClass = \App\Models\SchoolClass::with('grade')->find($classId);
         if ($schoolClass && $schoolClass->grade) {
             $gradeLevel = (int) $schoolClass->grade->level;
-            
-            // Only for grades 6-9 which have aesthetic subjects
+
             if ($gradeLevel >= 6 && $gradeLevel <= 9) {
-                // Check if this class has aesthetic subjects
                 $hasAesthetic = collect($allocations)->contains(function($alloc) {
-                    return $alloc->subject && 
-                           $alloc->subject->category === 'basket' && 
+                    return $alloc->subject &&
+                           $alloc->subject->category === 'basket' &&
                            $alloc->subject->basket_group === 2;
                 });
-                
+
                 if ($hasAesthetic) {
-                    // Sync aesthetic subjects across this grade using current class as source
                     try {
                         $this->syncGroupSubjectsAcrossGrade(
                             $schoolClass->grade->id,
@@ -391,14 +431,13 @@ class TimetableService
                             $classId
                         );
                     } catch (\Exception $e) {
-                        // Silently continue if sync fails - not critical
-                        \Log::warning("Auto-sync aesthetic subjects failed for class {$classId}: " . $e->getMessage());
+                        Log::warning("Auto-sync aesthetic subjects failed for class {$classId}: " . $e->getMessage());
                     }
                 }
             }
         }
 
-        // 11. Final report
+        // Final report
         $finalCounts = TimetableEntry::where('class_id', $classId)
             ->select('subject_id', DB::raw('count(*) as total'))
             ->groupBy('subject_id')
@@ -435,6 +474,214 @@ class TimetableService
                 'breakdown' => $report,
                 'unresolvedConflicts' => $unresolvedConflicts
             ]
+        ];
+    }
+
+    /**
+     * PRIORITY 2 HELPER: Schedule basket/parallel subjects for a grade.
+     *
+     * Finds common time slots where ALL assigned basket teachers across
+     * all classes in the grade are free, then locks them simultaneously.
+     */
+    private function scheduleBasketSubjectsForGrade(
+        int $gradeId, int $classId, Collection $basketAllocations,
+        array &$teacherSlotMap, array &$classSlotMap,
+        array &$placementCounts, array &$daySubjectCounts, array &$teacherDayCounts,
+        array $dayIds, array $slotIds, ?int $academicYearId
+    ): void {
+        $grade = \App\Models\Grade::with('classes')->find($gradeId);
+        if (!$grade) return;
+
+        $classes = $grade->classes;
+        $gradeLevel = (int) $grade->level;
+
+        // Determine basket groups to schedule
+        $basketGroups = $basketAllocations->groupBy(function ($alloc) {
+            return $alloc->subject->basket_group ?? 0;
+        });
+
+        foreach ($basketGroups as $groupNum => $groupAllocs) {
+            if ($groupNum === 0) continue;
+
+            // Gather ALL teachers across ALL classes for this basket group
+            $basketSubjectIds = $groupAllocs->pluck('subject_id')->unique()->toArray();
+            $gradeAllocations = ClassSubjectTeacher::whereIn('subject_id', $basketSubjectIds)
+                ->whereIn('class_id', $classes->pluck('id'))
+                ->with('teacher')
+                ->get();
+
+            $allTeacherIds = $gradeAllocations->pluck('teacher_id')->unique()->toArray();
+            $periodsNeeded = $groupAllocs->first()->needed ?? 3;
+
+            // Find common free slots where ALL teachers in ALL classes are available
+            $commonSlots = [];
+            foreach ($dayIds as $dayId) {
+                foreach ($slotIds as $slotId) {
+                    $allFree = true;
+
+                    // Check all teachers in this basket are free
+                    foreach ($allTeacherIds as $tid) {
+                        if (isset($teacherSlotMap["{$tid}_{$dayId}_{$slotId}"])) {
+                            $allFree = false;
+                            break;
+                        }
+                    }
+
+                    // Check all classes in this grade are free
+                    if ($allFree) {
+                        foreach ($classes as $cls) {
+                            if (isset($classSlotMap["{$cls->id}_{$dayId}_{$slotId}"])) {
+                                $allFree = false;
+                                break;
+                            }
+                        }
+                    }
+
+                    if ($allFree) {
+                        $commonSlots[] = ['day_id' => $dayId, 'slot_id' => $slotId];
+                    }
+                }
+            }
+
+            // Spread across days: pick at most 1 common slot per day
+            $selectedSlots = [];
+            $usedDays = [];
+            foreach ($commonSlots as $cs) {
+                if (count($selectedSlots) >= $periodsNeeded) break;
+                if (!in_array($cs['day_id'], $usedDays) || count($selectedSlots) < $periodsNeeded) {
+                    $selectedSlots[] = $cs;
+                    $usedDays[] = $cs['day_id'];
+                }
+            }
+
+            // If not enough common slots, use what we can find
+            if (empty($selectedSlots)) continue;
+
+            // Place basket subjects for THIS class at the selected common slots
+            foreach ($groupAllocs as $alloc) {
+                foreach ($selectedSlots as $slotInfo) {
+                    if (($placementCounts[$alloc->id] ?? 0) >= $alloc->needed) break;
+
+                    $dayId = $slotInfo['day_id'];
+                    $slotId = $slotInfo['slot_id'];
+
+                    if (isset($classSlotMap["{$classId}_{$dayId}_{$slotId}"])) continue;
+                    if (isset($teacherSlotMap["{$alloc->teacher_id}_{$dayId}_{$slotId}"])) continue;
+
+                    $this->placeEntry($classId, $alloc, $slotId, $dayId, $academicYearId,
+                        $teacherSlotMap, $classSlotMap, $placementCounts, $daySubjectCounts, $teacherDayCounts);
+                }
+            }
+        }
+    }
+
+    /**
+     * PRIORITY 3 HELPER: Schedule double periods (2 consecutive slots on same day).
+     *
+     * For subjects needing >= 4 periods/week, attempts to place at least one
+     * pair of consecutive periods on the same day. Falls back gracefully.
+     */
+    private function scheduleDoublePeriods(
+        int $classId, Collection $doublePeriodAllocs,
+        array &$teacherSlotMap, array &$classSlotMap,
+        array &$placementCounts, array &$daySubjectCounts, array &$teacherDayCounts,
+        array $dayIds, array $slotIds, int $numDays, ?int $academicYearId
+    ): void {
+        // Build list of consecutive slot pairs
+        $consecutivePairs = [];
+        for ($i = 0; $i < count($slotIds) - 1; $i++) {
+            $consecutivePairs[] = [$slotIds[$i], $slotIds[$i + 1]];
+        }
+
+        foreach ($doublePeriodAllocs as $alloc) {
+            $remaining = $alloc->needed - ($placementCounts[$alloc->id] ?? 0);
+            if ($remaining < 2) continue;
+
+            // How many double periods to try: at most floor(remaining / 2), cap at numDays
+            $doublesToTry = min(floor($remaining / 2), $numDays);
+            $doublesPlaced = 0;
+
+            // Shuffle days for variety
+            $shuffledDays = $dayIds;
+            shuffle($shuffledDays);
+
+            foreach ($shuffledDays as $dayId) {
+                if ($doublesPlaced >= $doublesToTry) break;
+
+                foreach ($consecutivePairs as [$slot1, $slot2]) {
+                    // Both slots must be free for both class and teacher
+                    if (isset($classSlotMap["{$classId}_{$dayId}_{$slot1}"])) continue;
+                    if (isset($classSlotMap["{$classId}_{$dayId}_{$slot2}"])) continue;
+                    if (isset($teacherSlotMap["{$alloc->teacher_id}_{$dayId}_{$slot1}"])) continue;
+                    if (isset($teacherSlotMap["{$alloc->teacher_id}_{$dayId}_{$slot2}"])) continue;
+
+                    // Check teacher daily load
+                    $tdk = "{$alloc->teacher_id}_{$dayId}";
+                    $teacherDayLoad = $teacherDayCounts[$tdk] ?? 0;
+                    $maxTeacherPerDay = $alloc->teacher->max_periods_per_day ?? 7;
+                    if ($teacherDayLoad + 2 > $maxTeacherPerDay) continue;
+
+                    // Generate a unique group ID for this double period
+                    $periodGroup = 'dp_' . $alloc->id . '_' . $dayId;
+
+                    // Place first period
+                    $entry1 = $this->placeEntry($classId, $alloc, $slot1, $dayId, $academicYearId,
+                        $teacherSlotMap, $classSlotMap, $placementCounts, $daySubjectCounts, $teacherDayCounts);
+                    $entry1->update(['period_group' => $periodGroup, 'period_sequence' => 1]);
+
+                    // Place second period
+                    $entry2 = $this->placeEntry($classId, $alloc, $slot2, $dayId, $academicYearId,
+                        $teacherSlotMap, $classSlotMap, $placementCounts, $daySubjectCounts, $teacherDayCounts);
+                    $entry2->update(['period_group' => $periodGroup, 'period_sequence' => 2]);
+
+                    $doublesPlaced++;
+                    break; // Move to next day
+                }
+            }
+        }
+    }
+
+    /**
+     * Auto-generate timetable for an entire grade (all classes).
+     *
+     * Orchestrates the scheduling in the correct priority order:
+     * 1. Pre-block teacher unavailabilities
+     * 2. Schedule basket/parallel subjects across ALL classes first
+     * 3. Generate each class individually (double periods + singles)
+     */
+    public function autoGenerateGrade(int $gradeId, array $subjectPeriodsByClass = [], bool $allowOverAllocation = false, ?int $academicYearId = null): array
+    {
+        set_time_limit(600);
+        ini_set('memory_limit', '1G');
+
+        $grade = \App\Models\Grade::with(['classes' => fn($q) => $q->orderBy('name')])->find($gradeId);
+        if (!$grade) {
+            return ['success' => false, 'message' => 'Grade not found.'];
+        }
+
+        $classResults = [];
+        $totalScore = 0;
+        $classCount = 0;
+
+        foreach ($grade->classes as $cls) {
+            $periods = $subjectPeriodsByClass[$cls->id] ?? [];
+            $result = $this->autoGenerate($cls->id, $periods, $allowOverAllocation, $academicYearId);
+
+            $classResults[$cls->name] = $result;
+            if ($result['success'] && isset($result['results']['score'])) {
+                $totalScore += $result['results']['score'];
+                $classCount++;
+            }
+        }
+
+        $avgScore = $classCount > 0 ? round($totalScore / $classCount) : 0;
+
+        return [
+            'success' => true,
+            'grade' => $grade->name,
+            'average_score' => $avgScore,
+            'class_results' => $classResults,
+            'message' => "Generated timetables for {$classCount} classes in {$grade->name} (avg score: {$avgScore}%).",
         ];
     }
 
@@ -1037,7 +1284,6 @@ class TimetableService
     }
 
     /**
-<<<<<<< HEAD
      * Sync aesthetic subjects across ALL grades simultaneously.
      * 
      * This extends syncGroupSubjectsAcrossGrade to work across multiple grades.

@@ -13,6 +13,7 @@ use App\Http\Controllers\PrintController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ResultAnalysisController;
+use App\Http\Controllers\TeacherUnavailabilityController;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
@@ -95,6 +96,15 @@ Route::middleware(['auth'])->group(function () {
     });
 
     Route::get('/teachers/{teacher}', [TeacherController::class, 'show'])->name('teachers.show');
+
+    // ============ TEACHER UNAVAILABILITY (Admin Only) ============
+    Route::middleware('admin')->prefix('teacher-unavailability')->name('teacher-unavailability.')->group(function () {
+        Route::get('/', [TeacherUnavailabilityController::class, 'index'])->name('index');
+        Route::get('/grid-data', [TeacherUnavailabilityController::class, 'getGridData'])->name('grid-data');
+        Route::post('/toggle', [TeacherUnavailabilityController::class, 'toggle'])->name('toggle');
+        Route::post('/bulk-update', [TeacherUnavailabilityController::class, 'bulkUpdate'])->name('bulk-update');
+        Route::post('/clear', [TeacherUnavailabilityController::class, 'clear'])->name('clear');
+    });
 
     // ============ EXAMS & RESULTS ============
     Route::get('/exams', [ExamController::class, 'index'])->name('exams.index');
@@ -193,10 +203,14 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/check-conflicts', [TimetableController::class, 'checkConflicts']);
         Route::get('/print-view', [PrintController::class, 'printView'])->name('print-view');
 
+        Route::get('/generation-status', [TimetableController::class, 'generationStatus'])->name('generation-status');
+
         Route::middleware('admin')->group(function () {
             Route::post('/entry', [TimetableController::class, 'addEntry'])->name('entry');
             Route::delete('/entry', [TimetableController::class, 'removeEntry'])->name('remove-entry');
             Route::post('/auto-generate', [TimetableController::class, 'autoGenerate'])->name('auto-generate');
+            Route::post('/auto-generate-grade', [TimetableController::class, 'autoGenerateGrade'])->name('auto-generate-grade');
+            Route::post('/auto-generate-queued', [TimetableController::class, 'autoGenerateQueued'])->name('auto-generate-queued');
             Route::post('/fill-non-allocated', [TimetableController::class, 'fillNonAllocated'])->name('fill-non-allocated');
             Route::post('/sync-group-subjects', [TimetableController::class, 'syncGroupSubjects'])->name('sync-group-subjects');
             Route::post('/sync-aesthetics-globally', [TimetableController::class, 'syncAestheticsGlobally'])->name('sync-aesthetics-globally');
