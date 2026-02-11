@@ -139,62 +139,66 @@ const getTimetableCell = (dayId, periodId) => {
 </script>
 
 <style scoped>
+</style>
+
+<style>
 @media print {
-    /* Hide EVERYTHING inside the app container */
-    #app, .AuthenticatedLayout, .no-print {
+    /* Hide the entire application UI */
+    #app, .no-print, nav, header, aside {
         display: none !important;
+        height: 0 !important;
+        overflow: hidden !important;
     }
 
-    /* ONLY show the teleported print section */
-    #print-section {
+    /* Target the teleported print section at body root */
+    body > #print-section {
         display: block !important;
-        position: static !important;
         visibility: visible !important;
+        position: static !important;
         width: 100% !important;
         margin: 0 !important;
         padding: 0 !important;
         background: white !important;
-        color: black !important;
     }
 
-    /* Force black borders and text */
+    /* Force all children of print section to be visible and black */
     #print-section * {
+        visibility: visible !important;
         color: black !important;
         border-color: black !important;
-        visibility: visible !important;
         background: transparent !important;
     }
 
-    /* Header styling */
     .print-header {
         text-align: center;
-        margin-bottom: 30px;
-        padding-bottom: 15px;
+        margin-bottom: 10px;
+        padding-bottom: 5px;
         border-bottom: 2px solid black;
     }
 
-    /* Grid layout */
     .print-table {
         width: 100%;
         border-collapse: collapse;
-        margin-bottom: 30px;
+        margin-top: 5px;
     }
 
     .print-table th, .print-table td {
         border: 1px solid black !important;
-        padding: 6px;
+        padding: 4px;
         text-align: center;
+        vertical-align: middle;
     }
 
     .print-table th {
-        background-color: #f3f4f6 !important;
+        background-color: #eee !important;
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
+        font-size: 10px;
     }
 
     @page {
-        size: A4 portrait;
-        margin: 1cm;
+        size: A4 portrait; /* Portrait fits more vertical content like the signature section */
+        margin: 0.8cm;
     }
 }
 </style>
@@ -441,20 +445,15 @@ const getTimetableCell = (dayId, periodId) => {
                     <h2 class="text-xl font-medium text-gray-700 italic border-t border-black inline-block px-8 pt-1">Staff Timetable Report</h2>
                 </div>
 
-                <div class="flex justify-between items-end mb-6 border-b-2 border-dashed border-gray-300 pb-4">
+                <div class="flex justify-between items-end mb-4 pb-2 border-b-2 border-black">
                     <div class="space-y-1">
                         <div class="flex items-baseline gap-2">
-                            <span class="text-xs uppercase font-bold text-gray-500">Teacher:</span>
-                            <h2 class="text-2xl font-bold">{{ t.title }} {{ t.full_name }}</h2>
-                        </div>
-                        <div class="flex gap-4 text-sm text-gray-600">
-                            <span><strong class="text-black uppercase text-[10px]">ID:</strong> {{ t.employee_id || t.id }}</span>
-                            <span><strong class="text-black uppercase text-[10px]">Designation:</strong> {{ t.designation }}</span>
-                            <span><strong class="text-black uppercase text-[10px]">Service:</strong> {{ t.service_grade }}</span>
+                            <h2 class="text-2xl font-bold uppercase">{{ t.title }} {{ t.full_name }}</h2>
+                            <span class="text-sm italic font-medium text-gray-600"> - Individual Timetable</span>
                         </div>
                     </div>
-                    <div class="text-right text-[10px] text-gray-400 font-mono">
-                        Printed on: {{ new Date().toLocaleString() }}
+                    <div class="text-right text-[9px] text-gray-500 font-mono">
+                        Generated: {{ new Date().toLocaleDateString() }}
                     </div>
                 </div>
 
@@ -474,16 +473,13 @@ const getTimetableCell = (dayId, periodId) => {
                                 <div class="text-black uppercase">{{ period.label }}</div>
                                 <div class="text-gray-500 font-normal mt-0.5">{{ formatTime(period.start_time) }} - {{ formatTime(period.end_time) }}</div>
                             </td>
-                            <td v-for="day in days" :key="day.id" class="h-16 relative align-middle">
+                            <td v-for="day in days" :key="day.id" class="h-12 relative align-middle">
                                 <template v-if="getTimetableCell(day.id, period.id)">
-                                    <div class="font-black text-lg leading-tight">{{ getTimetableCell(day.id, period.id).class }}</div>
-                                    <div class="text-[10px] uppercase font-bold text-gray-700 mt-1">{{ getTimetableCell(day.id, period.id).subject }}</div>
-                                    <div v-if="getTimetableCell(day.id, period.id).room" class="text-[9px] italic text-gray-500 absolute bottom-1 right-1">
-                                        Rm: {{ getTimetableCell(day.id, period.id).room }}
-                                    </div>
+                                    <div class="font-black text-base leading-tight">{{ getTimetableCell(day.id, period.id).class }}</div>
+                                    <div class="text-[9px] uppercase font-bold text-gray-700 mt-0.5">{{ getTimetableCell(day.id, period.id).subject }}</div>
                                 </template>
                                 <template v-else-if="isBlocked(day.id, period.id)">
-                                    <div class="text-gray-300 italic text-[9px] uppercase tracking-tighter">
+                                    <div class="text-gray-300 italic text-[8px] uppercase tracking-tighter">
                                         {{ getBlockReason(day.id, period.id) || 'Unavailable' }}
                                     </div>
                                 </template>
@@ -493,36 +489,36 @@ const getTimetableCell = (dayId, periodId) => {
                 </table>
 
                 <!-- Bottom Section: Workload & Signatures -->
-                <div class="grid grid-cols-2 gap-12 mt-8">
+                <div class="grid grid-cols-2 gap-8 mt-4">
                     <!-- Workload Brief -->
-                    <div class="border border-black p-4 bg-gray-50">
-                        <h3 class="font-bold uppercase text-xs mb-3 border-b border-black pb-1 tracking-widest">Workload Analysis</h3>
-                        <table class="w-full text-xs">
+                    <div class="border border-black p-2 bg-gray-50">
+                        <h3 class="font-bold uppercase text-[10px] mb-1 border-b border-black pb-0.5 tracking-widest">Workload Analysis</h3>
+                        <table class="w-full text-[10px]">
                             <tr v-for="(item, idx) in workloadSummary" :key="idx" class="border-b border-gray-200">
-                                <td class="py-1.5 font-bold uppercase">{{ item.subject }}</td>
-                                <td class="py-1.5 text-gray-600 italic">{{ item.classes }}</td>
-                                <td class="py-1.5 text-right font-black">{{ item.count }}</td>
+                                <td class="py-1 font-bold uppercase">{{ item.subject }}</td>
+                                <td class="py-1 text-gray-600 italic">{{ item.classes }}</td>
+                                <td class="py-1 text-right font-black">{{ item.count }}</td>
                             </tr>
-                            <tr class="font-black pt-2">
-                                <td class="py-3 uppercase text-sm">Total Weekly Periods</td>
+                            <tr class="font-black">
+                                <td class="py-2 uppercase text-[11px]">Total Weekly Periods</td>
                                 <td></td>
-                                <td class="py-3 text-right text-sm underline decoration-double">{{ weeklyPeriods }}</td>
+                                <td class="py-2 text-right text-[11px] underline decoration-double">{{ weeklyPeriods }}</td>
                             </tr>
                         </table>
                     </div>
 
                     <!-- Signatures -->
-                    <div class="flex flex-col justify-between pt-4">
-                        <div class="flex justify-between gap-12 text-[10px] uppercase font-bold mt-12">
+                    <div class="flex flex-col justify-between pt-2">
+                        <div class="flex justify-between gap-8 text-[10px] uppercase font-bold mt-4">
                             <div class="text-center">
-                                <div class="border-t-2 border-black w-40 mb-2"></div>
+                                <div class="border-t-2 border-black w-32 mb-1"></div>
                                 <p>Teacher's Signature</p>
-                                <p class="text-[8px] font-normal text-gray-400 capitalize mt-1">{{ t.full_name }}</p>
+                                <p class="text-[8px] font-normal text-gray-400 capitalize">{{ t.full_name }}</p>
                             </div>
                             <div class="text-center">
-                                <div class="border-t-2 border-black w-40 mb-2"></div>
+                                <div class="border-t-2 border-black w-32 mb-1"></div>
                                 <p>Principal's Signature</p>
-                                <p class="text-[8px] font-normal text-gray-400 capitalize mt-1">Authorized Seal</p>
+                                <p class="text-[8px] font-normal text-gray-400 capitalize">Authorized Seal</p>
                             </div>
                         </div>
                         

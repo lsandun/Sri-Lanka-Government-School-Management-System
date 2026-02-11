@@ -73,7 +73,12 @@ class TeacherController extends Controller
         // Timetable Data for Grid
         $currentYear = \App\Models\AcademicYear::current();
         $timetableEntries = \App\Models\TimetableEntry::where('teacher_id', $teacher->id)
-            ->where('academic_year_id', $currentYear->id ?? null)
+            ->when($currentYear, function($q) use ($currentYear) {
+                $q->where(function($sq) use ($currentYear) {
+                    $sq->where('academic_year_id', $currentYear->id)
+                       ->orWhereNull('academic_year_id');
+                });
+            })
             ->with(['subject', 'schoolClass'])
             ->get()
             ->map(fn($t) => [
@@ -413,7 +418,12 @@ class TeacherController extends Controller
         $currentYear = \App\Models\AcademicYear::current();
         $timetableEntries = \App\Models\TimetableEntry::with(['subject', 'schoolClass'])
             ->whereIn('teacher_id', $teachers->pluck('id'))
-            ->where('academic_year_id', $currentYear->id ?? null)
+            ->when($currentYear, function($q) use ($currentYear) {
+                $q->where(function($sq) use ($currentYear) {
+                    $sq->where('academic_year_id', $currentYear->id)
+                       ->orWhereNull('academic_year_id');
+                });
+            })
             ->get();
             
         // Get all unavailabilities for context
