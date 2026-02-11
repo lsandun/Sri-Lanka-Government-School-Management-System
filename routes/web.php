@@ -216,6 +216,7 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/sync-group-subjects', [TimetableController::class, 'syncGroupSubjects'])->name('sync-group-subjects');
             Route::post('/sync-aesthetics-globally', [TimetableController::class, 'syncAestheticsGlobally'])->name('sync-aesthetics-globally');
             Route::delete('/bulk-clear', [TimetableController::class, 'bulkClear'])->name('bulk-clear');
+            Route::delete('/delete-all', [TimetableController::class, 'deleteAllTimetables'])->name('delete-all');
         });
     });
 });

@@ -19,6 +19,21 @@ class TimetableService
      */
     public function checkConflicts(int $classId, int $teacherId, int $timeSlotId, int $weekDayId, ?int $academicYearId = null): ?array
     {
+        // PRIORITY 1: Check teacher unavailability (hard constraint)
+        $unavailable = TeacherUnavailability::where('teacher_id', $teacherId)
+            ->where('day_id', $weekDayId)
+            ->where('period_id', $timeSlotId)
+            ->first();
+
+        if ($unavailable) {
+            $teacherName = optional(\App\Models\Teacher::find($teacherId))->full_name ?? 'This teacher';
+            $reason = $unavailable->reason ? " (Reason: {$unavailable->reason})" : '';
+            return [
+                'conflict' => 'unavailability',
+                'message' => "{$teacherName} is marked as unavailable at this time slot.{$reason}"
+            ];
+        }
+
         $teacherConflict = TimetableEntry::where('teacher_id', $teacherId)
             ->where('time_slot_id', $timeSlotId)
             ->where('week_day_id', $weekDayId)
