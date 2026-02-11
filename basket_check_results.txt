@@ -1,0 +1,58 @@
+Basket subjects: 23
+  ID:95 Name:Geography Group:1
+  ID:96 Name:Civic Education Group:1
+  ID:97 Name:Entrepreneurship Studies Group:1
+  ID:98 Name:Business & Accounting Studies Group:1
+  ID:99 Name:Sinhala Literature Group:1
+  ID:100 Name:Tamil Literature Group:1
+  ID:101 Name:Eastern Music Group:2
+  ID:102 Name:Western Music Group:2
+  ID:103 Name:Art Group:2
+  ID:104 Name:Dancing Group:2
+  ID:105 Name:Drama & Theatre Group:2
+  ID:106 Name:ICT Group:3
+  ID:107 Name:Health & Physical Education Group:3
+  ID:108 Name:Agriculture & Food Tech Group:3
+  ID:109 Name:Home Economics Group:3
+  ID:111 Name:Design & Technology Group:3
+  ID:112 Name:Foreign Language (Japanese) Group:3
+  ID:113 Name:Foreign Language (French) Group:3
+  ID:114 Name:Foreign Language (Hindi) Group:3
+  ID:115 Name:Foreign Language (Arabic) Group:3
+  ID:116 Name:Foreign Language (Chinese) Group:3
+  ID:117 Name:Foreign Language (Korean) Group:3
+  ID:118 Name:Foreign Language (German) Group:3
+
+Basket allocations (ClassSubjectTeacher): 98
+
+Relevant log entries (last 30):
+  [2026-02-11 15:15:57] local.WARNING: Phase 1: No Super-Slots for Basket 2 in Grade 9. Bottleneck: Teacher — Teacher #52 (Eastern Music) has only 0/40 free slots
+  [2026-02-11 15:15:57] local.WARNING: Phase 1: No Super-Slots for Basket 1 in Grade 10. Bottleneck: Class — Class #59 has only 2/40 free slots
+  [2026-02-11 15:15:57] local.WARNING: Phase 1: No Super-Slots for Basket 2 in Grade 10. Bottleneck: Teacher — Teacher #52 (Western Music) has only 0/40 free slots
+  [2026-02-11 15:15:57] local.WARNING: Phase 1: No Super-Slots for Basket 3 in Grade 10. Bottleneck: Teacher — Teacher #58 (Design & Technology) has only 0/40 free slots
+  [2026-02-11 15:15:57] local.WARNING: Phase 1: No Super-Slots for Basket 1 in Grade 11. Bottleneck: Teacher — Teacher #42 (Geography) has only 2/40 free slots
+  [2026-02-11 15:15:57] local.WARNING: Phase 1: No Super-Slots for Basket 2 in Grade 11. Bottleneck: Teacher — Teacher #52 (Eastern Music) has only 0/40 free slots
+  [2026-02-11 15:15:57] local.WARNING: Phase 1: No Super-Slots for Basket 3 in Grade 11. Bottleneck: Both — No common slot where all 3 teachers AND 3 classes are simultaneously free
+  [2026-02-11 15:15:57] local.INFO: Phase 1 (Baskets): Placed 0 basket lesson cards.
+  [2026-02-11 15:16:40] local.WARNING: Phase 1: No Super-Slots for Basket 2 in Grade 6. Bottleneck: Teacher — Teacher #52 (Eastern Music) has only 0/40 free slots
+  [2026-02-11 15:16:40] local.WARNING: Phase 1: No Super-Slots for Basket 2 in Grade 7. Bottleneck: Teacher — Teacher #52 (Eastern Music) has only 0/40 free slots
+  [2026-02-11 15:16:40] local.WARNING: Phase 1: No Super-Slots for Basket 2 in Grade 8. Bottleneck: Teacher — Teacher #58 (Art) has only 0/40 free slots
+  [2026-02-11 15:16:40] local.WARNING: Phase 1: No Super-Slots for Basket 2 in Grade 9. Bottleneck: Teacher — Teacher #52 (Eastern Music) has only 0/40 free slots
+  [2026-02-11 15:16:40] local.WARNING: Phase 1: No Super-Slots for Basket 1 in Grade 10. Bottleneck: Class — Class #59 has only 2/40 free slots
+  [2026-02-11 15:16:40] local.WARNING: Phase 1: No Super-Slots for Basket 2 in Grade 10. Bottleneck: Teacher — Teacher #52 (Western Music) has only 0/40 free slots
+  [2026-02-11 15:16:40] local.WARNING: Phase 1: No Super-Slots for Basket 3 in Grade 10. Bottleneck: Teacher — Teacher #58 (Design & Technology) has only 0/40 free slots
+  [2026-02-11 15:16:40] local.WARNING: Phase 1: No Super-Slots for Basket 1 in Grade 11. Bottleneck: Teacher — Teacher #42 (Geography) has only 2/40 free slots
+  [2026-02-11 15:16:40] local.WARNING: Phase 1: No Super-Slots for Basket 2 in Grade 11. Bottleneck: Teacher — Teacher #52 (Eastern Music) has only 0/40 free slots
+  [2026-02-11 15:16:40] local.WARNING: Phase 1: No Super-Slots for Basket 3 in Grade 11. Bottleneck: Both — No common slot where all 3 teachers AND 3 classes are simultaneously free
+  [2026-02-11 15:16:40] local.INFO: Phase 1 (Baskets): Placed 0 basket lesson cards.
+  [2026-02-11 15:33:16] local.INFO: Phase 1: Basket 2 in Grade 6: 3 Super-Slots selected (need 3) for 3 classes, 2 teachers
+  [2026-02-11 15:33:17] local.INFO: Phase 1: Basket 2 in Grade 7: 3 Super-Slots selected (need 3) for 3 classes, 2 teachers
+  [2026-02-11 15:33:17] local.INFO: Phase 1: Basket 2 in Grade 8: 3 Super-Slots selected (need 3) for 3 classes, 3 teachers
+  [2026-02-11 15:33:17] local.INFO: Phase 1: Basket 2 in Grade 9: 3 Super-Slots selected (need 3) for 3 classes, 3 teachers
+  [2026-02-11 15:33:17] local.INFO: Phase 1: Basket 1 in Grade 10: 3 Super-Slots selected (need 3) for 3 classes, 4 teachers
+  [2026-02-11 15:33:18] local.INFO: Phase 1: Basket 2 in Grade 10: 3 Super-Slots selected (need 3) for 3 classes, 3 teachers
+  [2026-02-11 15:33:18] local.INFO: Phase 1: Basket 3 in Grade 10: 3 Super-Slots selected (need 3) for 3 classes, 5 teachers
+  [2026-02-11 15:33:18] local.INFO: Phase 1: Basket 1 in Grade 11: 3 Super-Slots selected (need 3) for 3 classes, 3 teachers
+  [2026-02-11 15:33:19] local.INFO: Phase 1: Basket 2 in Grade 11: 3 Super-Slots selected (need 3) for 3 classes, 3 teachers
+  [2026-02-11 15:33:19] local.INFO: Phase 1: Basket 3 in Grade 11: 3 Super-Slots selected (need 3) for 3 classes, 3 teachers
+  [2026-02-11 15:33:19] local.INFO: Phase 1 (Baskets): Placed 93 basket lesson cards.
