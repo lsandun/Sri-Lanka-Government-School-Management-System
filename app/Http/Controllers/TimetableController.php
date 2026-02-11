@@ -236,23 +236,21 @@ class TimetableController extends Controller
         $request->validate([
             'class_id' => 'required|exists:classes,id',
             'subject_periods' => 'nullable|array',
-            'allow_over_allocation' => 'boolean'
+            'allow_over_allocation' => 'boolean',
+            'auto_fill_non_allocated' => 'boolean',
         ]);
 
         // 1. Persist User Preferences (Period Counts)
         $periods = $request->input('subject_periods', []);
-        
+
         if (!empty($periods)) {
             // Get Grade for this class
             $schoolClass = \App\Models\SchoolClass::with('grade')->find($request->class_id);
             $grade = $schoolClass->grade;
 
             foreach ($periods as $allocId => $count) {
-                // Determine Subject ID from Allocation (ClassSubjectTeacher)
-                // We trust the allocId is valid or we check it.
                 $alloc = \App\Models\ClassSubjectTeacher::find($allocId);
                 if ($alloc && $grade) {
-                    // Update Grade-Subject Pivot
                     $grade->subjects()->syncWithoutDetaching([
                         $alloc->subject_id => ['periods_per_week' => intval($count)]
                     ]);
@@ -262,10 +260,16 @@ class TimetableController extends Controller
 
         // 2. Generate
         $result = $this->service->autoGenerate(
-            $request->class_id, 
+            $request->class_id,
             $periods,
             $request->boolean('allow_over_allocation', false)
         );
+
+        // 3. Auto-fill Non-Allocated periods if requested
+        if ($request->boolean('auto_fill_non_allocated', false) && ($result['success'] ?? false)) {
+            $fillResult = $this->service->fillNonAllocated($request->class_id);
+            $result['non_allocated_filled'] = $fillResult['filled'] ?? 0;
+        }
 
         return response()->json($result);
     }
@@ -345,7 +349,44 @@ class TimetableController extends Controller
      */
     public function autoGenerateSchool(Request $request)
     {
+        $request->validate([
+            'auto_fill_non_allocated' => 'boolean',
+        ]);
+
         $result = $this->service->autoGenerateSchool();
+
+        // Auto-fill Non-Allocated periods for all classes if requested
+        if ($request->boolean('auto_fill_non_allocated', true) && ($result['success'] ?? false)) {
+            $totalFilled = 0;
+            // Get all class IDs from the result
+            $setting = SystemSetting::where('key', 'active_grades')->first();
+            $activeGrades = null;
+            if ($setting) {
+                $value = $setting->value;
+                if (is_string($value)) {
+                    $decoded = json_decode($value, true);
+                    if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+                        $activeGrades = $decoded;
+                    }
+                } elseif (is_array($value)) {
+                    $activeGrades = $value;
+                }
+            }
+
+            $query = Grade::with('classes');
+            if ($activeGrades && is_array($activeGrades)) {
+                $query->whereIn('level', array_map('intval', $activeGrades));
+            }
+            $grades = $query->get();
+
+            foreach ($grades as $grade) {
+                foreach ($grade->classes as $cls) {
+                    $fillResult = $this->service->fillNonAllocated($cls->id);
+                    $totalFilled += $fillResult['filled'] ?? 0;
+                }
+            }
+            $result['non_allocated_filled'] = $totalFilled;
+        }
 
         return response()->json($result);
     }
@@ -360,6 +401,7 @@ class TimetableController extends Controller
             'subject_periods' => 'nullable|array',
             'allow_over_allocation' => 'boolean',
             'use_queue' => 'boolean',
+            'auto_fill_non_allocated' => 'boolean',
         ]);
 
         $gradeId = $request->grade_id;
@@ -378,6 +420,19 @@ class TimetableController extends Controller
         }
 
         $result = $this->service->autoGenerateGrade($gradeId, $periods, $allowOver);
+
+        // Auto-fill Non-Allocated periods for all classes in the grade
+        if ($request->boolean('auto_fill_non_allocated', true) && ($result['success'] ?? false)) {
+            $grade = Grade::with('classes')->find($gradeId);
+            $totalFilled = 0;
+            if ($grade) {
+                foreach ($grade->classes as $cls) {
+                    $fillResult = $this->service->fillNonAllocated($cls->id);
+                    $totalFilled += $fillResult['filled'] ?? 0;
+                }
+            }
+            $result['non_allocated_filled'] = $totalFilled;
+        }
 
         return response()->json($result);
     }
