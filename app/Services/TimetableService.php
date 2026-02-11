@@ -1085,9 +1085,18 @@ class TimetableService
         );
 
         // Find or create a "System" pseudo-teacher for non-allocated slots
-        $systemTeacher = \App\Models\Teacher::firstOrCreate(
-            ['full_name' => 'Non-Allocated'],
-            [
+        // Must use withTrashed() because Teacher model uses SoftDeletes
+        $systemTeacher = \App\Models\Teacher::withTrashed()
+            ->where('full_name', 'Non-Allocated')
+            ->first();
+
+        if ($systemTeacher) {
+            if ($systemTeacher->trashed()) {
+                $systemTeacher->restore();
+            }
+        } else {
+            $systemTeacher = \App\Models\Teacher::create([
+                'full_name' => 'Non-Allocated',
                 'email' => 'non-allocated@system.local',
                 'subject' => ['Non-Allocated'],
                 'employee_id' => 'SYS-0001',
@@ -1100,8 +1109,8 @@ class TimetableService
                 'date_joined_school' => now()->format('Y-m-d'),
                 'address' => 'System',
                 'status' => 'Active',
-            ]
-        );
+            ]);
+        }
 
         $days = WeekDay::where('is_working_day', true)->orderBy('day_number')->get();
         $slots = TimeSlot::where('is_break', false)->where('is_assembly', false)->orderBy('slot_number')->get();
