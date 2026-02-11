@@ -287,9 +287,10 @@ const clearAllColumns = () => { selectedColumns.value = ['full_name']; };
                             <div class="flex gap-4">
                                 <label class="flex items-center cursor-pointer"><input type="radio" v-model="reportType" value="list" class="w-4 h-4 text-[#2c5f2d]"><span class="ml-2 text-sm text-gray-700">Staff Directory</span></label>
                                 <label class="flex items-center cursor-pointer"><input type="radio" v-model="reportType" value="signature" class="w-4 h-4 text-[#2c5f2d]"><span class="ml-2 text-sm text-gray-700">Signature Sheet</span></label>
+                                <label class="flex items-center cursor-pointer"><input type="radio" v-model="reportType" value="timetable" class="w-4 h-4 text-[#2c5f2d]"><span class="ml-2 text-sm text-gray-700">Timetables (Bulk)</span></label>
                             </div>
                         </div>
-                        <div class="mb-4">
+                        <div class="mb-4" v-if="reportType !== 'timetable'">
                             <div class="flex items-center justify-between mb-3">
                                 <label class="block text-sm font-bold text-gray-700">Select Columns</label>
                                 <div class="flex gap-2">
@@ -309,7 +310,7 @@ const clearAllColumns = () => { selectedColumns.value = ['full_name']; };
                     </div>
                     <div class="bg-gray-50 px-6 py-4 flex justify-end gap-3 border-t border-gray-100">
                         <button @click="showPrintModal = false" class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">Cancel</button>
-                        <button @click="generatePdf" :disabled="selectedColumns.length === 0" class="px-4 py-2 text-sm font-bold text-white bg-red-600 rounded-lg hover:bg-red-700 disabled:opacity-50 flex items-center">
+                        <button @click="generatePdf" :disabled="reportType !== 'timetable' && selectedColumns.length === 0" class="px-4 py-2 text-sm font-bold text-white bg-red-600 rounded-lg hover:bg-red-700 disabled:opacity-50 flex items-center">
                             <svg class="w-4 h-4 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
                             Generate PDF
                         </button>

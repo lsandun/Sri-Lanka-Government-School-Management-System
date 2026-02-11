@@ -8,13 +8,17 @@ import {
     CheckIcon,
     TrashIcon,
     CalendarDaysIcon,
+    PrinterIcon,
 } from '@heroicons/vue/24/outline';
 
 const props = defineProps({
     teacher: Object,
     allocations: Array,
-    weeklyPeriods: Number,
+    weeklyPeriods: Number, // Total periods
     unavailability: Object, // { days, periods, blocked }
+    timetable: Array, // [ { day_id, period_id, subject, class, room, color } ]
+    workloadSummary: Array, // [ { subject, count, classes } ]
+    schoolName: String,
 });
 const isAdmin = computed(() => usePage().props.auth?.user?.role === 'admin');
 const t = computed(() => props.teacher);
@@ -124,18 +128,95 @@ const clearAll = async () => {
         saving.value = false;
     }
 };
+const printTimetable = () => {
+    window.print();
+};
+
+const getTimetableCell = (dayId, periodId) => {
+    if (!props.timetable) return null;
+    return props.timetable.find(t => t.day_id === dayId && t.period_id === periodId);
+};
 </script>
+
+<style scoped>
+@media print {
+    /* Hide EVERYTHING inside the app container */
+    #app, .AuthenticatedLayout, .no-print {
+        display: none !important;
+    }
+
+    /* ONLY show the teleported print section */
+    #print-section {
+        display: block !important;
+        position: static !important;
+        visibility: visible !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: white !important;
+        color: black !important;
+    }
+
+    /* Force black borders and text */
+    #print-section * {
+        color: black !important;
+        border-color: black !important;
+        visibility: visible !important;
+        background: transparent !important;
+    }
+
+    /* Header styling */
+    .print-header {
+        text-align: center;
+        margin-bottom: 30px;
+        padding-bottom: 15px;
+        border-bottom: 2px solid black;
+    }
+
+    /* Grid layout */
+    .print-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 30px;
+    }
+
+    .print-table th, .print-table td {
+        border: 1px solid black !important;
+        padding: 6px;
+        text-align: center;
+    }
+
+    .print-table th {
+        background-color: #f3f4f6 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+
+    @page {
+        size: A4 portrait;
+        margin: 1cm;
+    }
+}
+</style>
 
 <template>
     <Head :title="t.full_name" />
     <AuthenticatedLayout>
+
         <template #header>Teacher Profile</template>
 
         <div class="max-w-5xl mx-auto py-6 space-y-6">
-            <Link :href="route('teachers.index')" class="inline-flex items-center text-sm text-gray-600 hover:text-[#2c5f2d] font-medium">
-                <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
-                Back to Teachers
-            </Link>
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <Link :href="route('teachers.index')" class="inline-flex items-center text-sm text-gray-600 hover:text-[#2c5f2d] font-medium transition-colors">
+                    <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+                    Back to Teachers
+                </Link>
+
+                <button @click="printTimetable" class="group inline-flex items-center px-4 py-2 bg-white border border-gray-200 rounded-xl font-bold text-xs text-gray-700 uppercase tracking-wide shadow-sm hover:bg-gray-50 hover:text-[#2c5f2d] hover:border-[#2c5f2d]/30 transition-all duration-200">
+                    <PrinterIcon class="w-4 h-4 mr-2 text-gray-400 group-hover:text-[#2c5f2d] transition-colors" />
+                    Print Timetable
+                </button>
+            </div>
 
             <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
                 <div class="bg-gradient-to-r from-[#2c5f2d] to-[#3a7a3b] p-6 text-white">
@@ -166,7 +247,7 @@ const clearAll = async () => {
                                 <div><span class="text-xs font-bold text-gray-400 uppercase">Date of Birth</span><p class="text-sm font-medium">{{ t.dob || '-' }}</p></div>
                                 <div><span class="text-xs font-bold text-gray-400 uppercase">Address</span><p class="text-sm font-medium">{{ t.address || '-' }}</p></div>
                                 <div><span class="text-xs font-bold text-gray-400 uppercase">Phone</span><p class="text-sm font-medium">{{ t.phone }}</p></div>
-                                <div><span class="text-xs font-bold text-gray-400 uppercase">Email</span><p class="text-sm font-medium">{{ t.email || '-' }}</p></div>
+
                             </div>
                         </div>
 
@@ -348,6 +429,106 @@ const clearAll = async () => {
                             class="px-4 py-2 bg-gray-100 text-gray-700 rounded-md text-sm font-medium hover:bg-gray-200 transition-colors">
                             Cancel
                         </button>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
+        <!-- Hidden Print Section (Teleported to body to avoid being hidden by #app display:none) -->
+        <Teleport to="body">
+            <div id="print-section" class="hidden font-serif">
+                <div class="print-header">
+                    <h1 class="text-3xl font-bold uppercase tracking-[0.2em] mb-1">{{ props.schoolName }}</h1>
+                    <h2 class="text-xl font-medium text-gray-700 italic border-t border-black inline-block px-8 pt-1">Staff Timetable Report</h2>
+                </div>
+
+                <div class="flex justify-between items-end mb-6 border-b-2 border-dashed border-gray-300 pb-4">
+                    <div class="space-y-1">
+                        <div class="flex items-baseline gap-2">
+                            <span class="text-xs uppercase font-bold text-gray-500">Teacher:</span>
+                            <h2 class="text-2xl font-bold">{{ t.title }} {{ t.full_name }}</h2>
+                        </div>
+                        <div class="flex gap-4 text-sm text-gray-600">
+                            <span><strong class="text-black uppercase text-[10px]">ID:</strong> {{ t.employee_id || t.id }}</span>
+                            <span><strong class="text-black uppercase text-[10px]">Designation:</strong> {{ t.designation }}</span>
+                            <span><strong class="text-black uppercase text-[10px]">Service:</strong> {{ t.service_grade }}</span>
+                        </div>
+                    </div>
+                    <div class="text-right text-[10px] text-gray-400 font-mono">
+                        Printed on: {{ new Date().toLocaleString() }}
+                    </div>
+                </div>
+
+                <!-- Timetable Grid -->
+                <table class="print-table">
+                    <thead>
+                        <tr>
+                            <th class="w-20">Time Slot</th>
+                            <th v-for="day in days" :key="day.id" class="uppercase text-xs tracking-widest font-bold">
+                                {{ day.name }}
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="period in periods" :key="period.id">
+                            <td class="font-bold text-[10px]">
+                                <div class="text-black uppercase">{{ period.label }}</div>
+                                <div class="text-gray-500 font-normal mt-0.5">{{ formatTime(period.start_time) }} - {{ formatTime(period.end_time) }}</div>
+                            </td>
+                            <td v-for="day in days" :key="day.id" class="h-16 relative align-middle">
+                                <template v-if="getTimetableCell(day.id, period.id)">
+                                    <div class="font-black text-lg leading-tight">{{ getTimetableCell(day.id, period.id).class }}</div>
+                                    <div class="text-[10px] uppercase font-bold text-gray-700 mt-1">{{ getTimetableCell(day.id, period.id).subject }}</div>
+                                    <div v-if="getTimetableCell(day.id, period.id).room" class="text-[9px] italic text-gray-500 absolute bottom-1 right-1">
+                                        Rm: {{ getTimetableCell(day.id, period.id).room }}
+                                    </div>
+                                </template>
+                                <template v-else-if="isBlocked(day.id, period.id)">
+                                    <div class="text-gray-300 italic text-[9px] uppercase tracking-tighter">
+                                        {{ getBlockReason(day.id, period.id) || 'Unavailable' }}
+                                    </div>
+                                </template>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <!-- Bottom Section: Workload & Signatures -->
+                <div class="grid grid-cols-2 gap-12 mt-8">
+                    <!-- Workload Brief -->
+                    <div class="border border-black p-4 bg-gray-50">
+                        <h3 class="font-bold uppercase text-xs mb-3 border-b border-black pb-1 tracking-widest">Workload Analysis</h3>
+                        <table class="w-full text-xs">
+                            <tr v-for="(item, idx) in workloadSummary" :key="idx" class="border-b border-gray-200">
+                                <td class="py-1.5 font-bold uppercase">{{ item.subject }}</td>
+                                <td class="py-1.5 text-gray-600 italic">{{ item.classes }}</td>
+                                <td class="py-1.5 text-right font-black">{{ item.count }}</td>
+                            </tr>
+                            <tr class="font-black pt-2">
+                                <td class="py-3 uppercase text-sm">Total Weekly Periods</td>
+                                <td></td>
+                                <td class="py-3 text-right text-sm underline decoration-double">{{ weeklyPeriods }}</td>
+                            </tr>
+                        </table>
+                    </div>
+
+                    <!-- Signatures -->
+                    <div class="flex flex-col justify-between pt-4">
+                        <div class="flex justify-between gap-12 text-[10px] uppercase font-bold mt-12">
+                            <div class="text-center">
+                                <div class="border-t-2 border-black w-40 mb-2"></div>
+                                <p>Teacher's Signature</p>
+                                <p class="text-[8px] font-normal text-gray-400 capitalize mt-1">{{ t.full_name }}</p>
+                            </div>
+                            <div class="text-center">
+                                <div class="border-t-2 border-black w-40 mb-2"></div>
+                                <p>Principal's Signature</p>
+                                <p class="text-[8px] font-normal text-gray-400 capitalize mt-1">Authorized Seal</p>
+                            </div>
+                        </div>
+                        
+                        <div class="text-center mt-auto pt-8">
+                            <p class="text-[8px] text-gray-300 italic">Generated by School Management System - No signature required for digital verification</p>
+                        </div>
                     </div>
                 </div>
             </div>

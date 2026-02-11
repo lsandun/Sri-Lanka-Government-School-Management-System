@@ -44,4 +44,5 @@ class TimetableEntry extends Model
     {
         return $this->belongsTo(TimeSlot::class);
     }
+
 }

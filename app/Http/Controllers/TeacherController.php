@@ -69,15 +69,43 @@ class TeacherController extends Controller
                 'reason' => $b->reason,
             ]);
 
+        
+        // Timetable Data for Grid
+        $currentYear = \App\Models\AcademicYear::current();
+        $timetableEntries = \App\Models\TimetableEntry::where('teacher_id', $teacher->id)
+            ->where('academic_year_id', $currentYear->id ?? null)
+            ->with(['subject', 'schoolClass'])
+            ->get()
+            ->map(fn($t) => [
+                'day_id' => $t->week_day_id,
+                'period_id' => $t->time_slot_id,
+                'subject' => $t->subject->name ?? '-',
+                'class' => $t->schoolClass->name ?? '-',
+                // 'room' => $t->room->name ?? '', // Room not implemented in TimetableEntry
+                'color' => $t->subject->color ?? '#e2e8f0',
+            ]);
+
+        // Workload Summary (Group by Subject)
+        $workloadSummary = $timetableEntries->groupBy('subject')->map(function ($entries, $subject) {
+            return [
+                'subject' => $subject,
+                'count' => $entries->count(),
+                'classes' => $entries->pluck('class')->unique()->implode(', '),
+            ];
+        })->values();
+
         return Inertia::render('Teachers/Show', [
             'teacher' => $teacher,
             'allocations' => $allocations,
             'weeklyPeriods' => $timetableCount,
+            'timetable' => $timetableEntries,
+            'workloadSummary' => $workloadSummary,
             'unavailability' => [
                 'days' => $days,
                 'periods' => $periods,
                 'blocked' => $blocked,
             ],
+            'schoolName' => \App\Models\Setting::where('key', 'school_name')->value('value') ?? 'School Management System',
         ]);
     }
 
@@ -302,6 +330,10 @@ class TeacherController extends Controller
 
         $reportType = $request->input('report_type', 'list');
 
+        if ($reportType === 'timetable') {
+            return $this->printAllTimetables();
+        }
+
         $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.teacher-list', [
             'teachers' => $teachers,
             'schoolName' => $schoolName,
@@ -369,5 +401,38 @@ class TeacherController extends Controller
         
         sort($finalGrades);
         return array_values(array_unique($finalGrades));
+    }
+    private function printAllTimetables()
+    {
+        set_time_limit(300); // Allow more time for large reports
+
+        $teachers = Teacher::where('status', 'Active')
+            ->orderBy('employee_id')
+            ->get();
+
+        $currentYear = \App\Models\AcademicYear::current();
+        $timetableEntries = \App\Models\TimetableEntry::with(['subject', 'schoolClass'])
+            ->whereIn('teacher_id', $teachers->pluck('id'))
+            ->where('academic_year_id', $currentYear->id ?? null)
+            ->get();
+            
+        // Get all unavailabilities for context
+        $unavailabilities = \App\Models\TeacherUnavailability::whereIn('teacher_id', $teachers->pluck('id'))
+            ->get();
+
+        $days = \App\Models\WeekDay::where('is_working_day', true)->orderBy('day_number')->get();
+        $periods = \App\Models\TimeSlot::where('is_break', false)->where('is_assembly', false)->orderBy('slot_number')->get();
+        
+        $settings = \App\Models\Setting::all()->pluck('value', 'key');
+        $schoolName = $settings['school_name'] ?? 'School Management System';
+
+        return view('print.bulk-teacher-timetables', [
+            'teachers' => $teachers,
+            'timetableEntries' => $timetableEntries,
+            'unavailabilities' => $unavailabilities,
+            'days' => $days,
+            'periods' => $periods,
+            'schoolName' => $schoolName,
+        ]);
     }
 }
