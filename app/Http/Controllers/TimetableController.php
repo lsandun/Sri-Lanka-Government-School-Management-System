@@ -341,6 +341,16 @@ class TimetableController extends Controller
     }
 
     /**
+     * Auto-generate timetables for the ENTIRE SCHOOL (aSc-style).
+     */
+    public function autoGenerateSchool(Request $request)
+    {
+        $result = $this->service->autoGenerateSchool();
+
+        return response()->json($result);
+    }
+
+    /**
      * Auto-generate timetables for ALL classes in a grade.
      */
     public function autoGenerateGrade(Request $request)

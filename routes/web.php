@@ -210,6 +210,7 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/entry', [TimetableController::class, 'addEntry'])->name('entry');
             Route::delete('/entry', [TimetableController::class, 'removeEntry'])->name('remove-entry');
             Route::post('/auto-generate', [TimetableController::class, 'autoGenerate'])->name('auto-generate');
+            Route::post('/auto-generate-school', [TimetableController::class, 'autoGenerateSchool'])->name('auto-generate-school');
             Route::post('/auto-generate-grade', [TimetableController::class, 'autoGenerateGrade'])->name('auto-generate-grade');
             Route::post('/auto-generate-queued', [TimetableController::class, 'autoGenerateQueued'])->name('auto-generate-queued');
             Route::post('/fill-non-allocated', [TimetableController::class, 'fillNonAllocated'])->name('fill-non-allocated');
