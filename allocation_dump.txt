@@ -1,0 +1,23 @@
+Allocations for Grade 10-10-B (ID: 60)
+--------------------------------------------------------
+ID:586 | Subj: Buddhism | Cat: core | BasketGroup: N/A | Periods: 0
+ID:589 | Subj: Sinhala Language | Cat: core | BasketGroup: N/A | Periods: 0
+ID:678 | Subj: Tamil Language | Cat: core | BasketGroup: N/A | Periods: 0
+ID:595 | Subj: Mathematics | Cat: core | BasketGroup: N/A | Periods: 0
+ID:598 | Subj: Science | Cat: core | BasketGroup: N/A | Periods: 0
+ID:592 | Subj: English Language | Cat: core | BasketGroup: N/A | Periods: 0
+ID:601 | Subj: History | Cat: core | BasketGroup: N/A | Periods: 0
+ID:604 | Subj: Library (Secondary) | Cat: core | BasketGroup: N/A | Periods: 0
+ID:680 | Subj: Geography | Cat: basket | BasketGroup: 1 | Periods: 0
+ID:609 | Subj: Civic Education | Cat: basket | BasketGroup: 1 | Periods: 0
+ID:685 | Subj: Business & Accounting Studies | Cat: basket | BasketGroup: 1 | Periods: 0
+ID:610 | Subj: Eastern Music | Cat: basket | BasketGroup: 2 | Periods: 0
+ID:689 | Subj: Western Music | Cat: basket | BasketGroup: 2 | Periods: 0
+ID:691 | Subj: Art | Cat: basket | BasketGroup: 2 | Periods: 0
+ID:694 | Subj: Dancing | Cat: basket | BasketGroup: 2 | Periods: 0
+ID:696 | Subj: Drama & Theatre | Cat: basket | BasketGroup: 2 | Periods: 0
+ID:698 | Subj: ICT | Cat: basket | BasketGroup: 3 | Periods: 0
+ID:611 | Subj: Health & Physical Education | Cat: basket | BasketGroup: 3 | Periods: 0
+ID:703 | Subj: Agriculture & Food Tech | Cat: basket | BasketGroup: 3 | Periods: 0
+ID:705 | Subj: Home Economics | Cat: basket | BasketGroup: 3 | Periods: 0
+ID:708 | Subj: Design & Technology | Cat: basket | BasketGroup: 3 | Periods: 0

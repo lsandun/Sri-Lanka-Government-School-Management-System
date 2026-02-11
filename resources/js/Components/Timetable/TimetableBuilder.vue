@@ -165,6 +165,16 @@ const nonAllocatedPeriodsForGrade = computed(() => {
     return MINISTRY_PERIODS[level].subjects['non_allocated'] || 0;
 });
 
+// Dynamic Non-Allocated periods count (buffer)
+const dynamicNonAllocated = computed(() => {
+    const max = maxPeriodsForGrade.value;
+    const allocated = totalPeriodsRequested.value;
+    // If allocated exceeds standard allocation (e.g. 37), we start eating into non-allocated (3).
+    // So remaining non-allocated is max(0, max - allocated).
+    // Example: Allocated 37 -> rem 3. Allocated 38 -> rem 2. Allocated 40 -> rem 0.
+    return Math.max(0, max - allocated);
+});
+
 // Basket names mapping
 const BASKET_NAMES = {
     1: { si: 'පළමු කූඩය', en: 'Basket I', color: 'purple' },
@@ -224,6 +234,7 @@ watch(() => props.data.allocations, (newAllocs) => {
                 ministry_recommended: ministryPeriods,
                 is_basket: isBasketSubject,
                 is_aesthetic: isAestheticSubject,
+                is_second_lang: a.id === secondLangAllocId, // Mark for exclusion from standard count
                 basket_group_num: a.basket_group || null,
             };
         });
@@ -295,7 +306,8 @@ const totalPeriodsRequested = computed(() => {
     const allocs = localAllocations.value;
 
     if (level >= 10 && level <= 11) {
-        const coreTotal = allocs.filter(a => !a.is_basket).reduce((sum, a) => sum + (a.periods || 0), 0);
+        // Exclude Second Language from "Allocated" count (it fills the "Non-Allocated" slots)
+        const coreTotal = allocs.filter(a => !a.is_basket && !a.is_second_lang).reduce((sum, a) => sum + (a.periods || 0), 0);
         const basketGroupNums = new Set(allocs.filter(a => a.is_basket).map(a => a.basket_group_num));
         const basketTotal = basketGroupNums.size * 3;
         return coreTotal + basketTotal;
@@ -616,12 +628,12 @@ const onEmptyCellClick = async (day, slot) => {
 };
 
 const autoGenerate = async () => {
-    const nonAllocCount = nonAllocatedPeriodsForGrade.value;
+    const nonAllocCount = dynamicNonAllocated.value;
     const allocCount = allocatedPeriodsForGrade.value;
     const willAutoFill = !allow_over_allocation.value && nonAllocCount > 0;
 
     const confirmMsg = willAutoFill
-        ? `Auto-generate timetable?\n\nThis will:\n1. Fill ${allocCount} subject periods (as defined in sidebar)\n2. Auto-fill ${nonAllocCount} Non-Allocated period(s) to reach ${maxPeriodsForGrade.value}/week\n\nMinistry Standard: ${allocCount} allocated + ${nonAllocCount} non-allocated = ${maxPeriodsForGrade.value}`
+        ? `Auto-generate timetable?\n\nThis will:\n1. Fill ${totalPeriodsRequested.value} subject periods (as defined in sidebar)\n2. Auto-fill ${nonAllocCount} Non-Allocated period(s) to reach ${maxPeriodsForGrade.value}/week\n\nTotal: ${totalPeriodsRequested.value} allocated + ${nonAllocCount} non-allocated = ${maxPeriodsForGrade.value}`
         : "Auto-generate timetable? This will use the period counts defined in the sidebar.";
 
     if(!confirm(confirmMsg)) return;
@@ -1058,7 +1070,7 @@ const resetToStandard = () => {
                         <div class="flex justify-between items-center text-xs font-bold">
                             <span class="text-gray-600">Allocated:</span>
                             <div class="flex items-center gap-2">
-                                <span :class="totalPeriodsRequested > allocatedPeriodsForGrade ? 'text-red-600' : totalPeriodsRequested === allocatedPeriodsForGrade ? 'text-green-600' : 'text-orange-600'">
+                                <span :class="totalPeriodsRequested > maxPeriodsForGrade ? 'text-red-600' : (totalPeriodsRequested === maxPeriodsForGrade || totalPeriodsRequested === allocatedPeriodsForGrade) ? 'text-green-600' : 'text-orange-600'">
                                     {{ totalPeriodsRequested }} / {{ allocatedPeriodsForGrade }}
                                     <span v-if="totalPeriodsRequested < allocatedPeriodsForGrade" class="text-[9px] text-gray-400 font-normal ml-1">({{ allocatedPeriodsForGrade - totalPeriodsRequested }} remaining)</span>
                                 </span>
@@ -1072,13 +1084,15 @@ const resetToStandard = () => {
                                 </button>
                             </div>
                         </div>
-                        <div v-if="nonAllocatedPeriodsForGrade > 0" class="flex justify-between items-center text-[10px] text-gray-500">
+                        <div v-if="dynamicNonAllocated > 0" class="flex justify-between items-center text-[10px] text-gray-500">
                             <span>Non-Allocated:</span>
-                            <span class="font-bold">{{ nonAllocatedPeriodsForGrade }} period{{ nonAllocatedPeriodsForGrade > 1 ? 's' : '' }} (auto-filled on Generate)</span>
+                            <span class="font-bold">{{ dynamicNonAllocated }} period{{ dynamicNonAllocated !== 1 ? 's' : '' }} (Used by Second Language or Free)</span>
                         </div>
                         <div class="flex justify-between items-center text-[10px] text-gray-400 border-t border-gray-50 pt-0.5">
                             <span>Weekly Total:</span>
-                            <span class="font-bold">{{ totalPeriodsRequested + nonAllocatedPeriodsForGrade }} / {{ maxPeriodsForGrade }}</span>
+                            <span class="font-bold" :class="{'text-red-500': totalPeriodsRequested > maxPeriodsForGrade}">
+                                {{ totalPeriodsRequested + dynamicNonAllocated }} / {{ maxPeriodsForGrade }}
+                            </span>
                         </div>
                     </div>
 
@@ -1090,11 +1104,11 @@ const resetToStandard = () => {
                         </label>
                         <button
                             @click="autoGenerate"
-                            :disabled="loading || totalPeriodsRequested > allocatedPeriodsForGrade"
+                            :disabled="loading || totalPeriodsRequested > maxPeriodsForGrade"
                             class="flex-1 py-1.5 px-2 bg-[#2d5a2d] hover:bg-[#244824] text-white rounded-lg text-xs font-bold shadow-sm transition-all flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             <ArrowPathIcon class="w-3.5 h-3.5 mr-1" :class="{'animate-spin': loading}" />
-                            {{ totalPeriodsRequested > allocatedPeriodsForGrade ? 'Over Capacity' : 'Generate' }}
+                            {{ totalPeriodsRequested > maxPeriodsForGrade ? 'Over Capacity' : 'Generate' }}
                         </button>
                     </div>
 
@@ -1148,8 +1162,8 @@ const resetToStandard = () => {
                       </transition>
                     </Menu>
 
-                    <div v-if="totalPeriodsRequested > allocatedPeriodsForGrade" class="text-[9px] text-center text-red-500 font-bold">
-                        Reduce to {{ allocatedPeriodsForGrade }} allocated periods max to generate. ({{ nonAllocatedPeriodsForGrade }} non-allocated will be auto-filled)
+                    <div v-if="totalPeriodsRequested > maxPeriodsForGrade" class="text-[9px] text-center text-red-500 font-bold">
+                        Reduce to {{ maxPeriodsForGrade }} max periods (Standard: {{ allocatedPeriodsForGrade }} + Second Lang/Free)
                     </div>
                 </div>
             </div>

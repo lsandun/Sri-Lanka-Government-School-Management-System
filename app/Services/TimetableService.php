@@ -805,6 +805,19 @@ class TimetableService
             ->delete();
         Log::info("Cleared existing timetable entries for " . count($classIdsToClear) . " classes before generation.");
 
+        // ==========================================================================
+        // PHASE 0: Schedule Parallel Baskets (Grades 10-11)
+        // STRICT CONSTRAINT: All classes in these grades MUST take the same basket
+        // group at the EXACT same time. We schedule this FIRST to lock the slots.
+        // ==========================================================================
+        $basketGrades = [10, 11]; // Targeted grades for parallel scheduling
+        foreach ($grades as $grade) {
+            if (in_array((int)$grade->level, $basketGrades)) {
+                $this->scheduleGradeWideBaskets($grade->id, $academicYearId);
+            }
+        }
+
+
         // 3. Build in-memory conflict maps from existing entries (should be empty now for these classes)
         [$teacherSlotMap, $classSlotMap] = $this->buildConflictMaps($academicYearId);
 
@@ -2833,4 +2846,282 @@ class TimetableService
             'aesthetic_info' => $aestheticInfo,
         ];
     }
+    /**
+     * PHASE 0 IMPLEMENTATION: Schedule Grade-Wide Parallel Baskets.
+     *
+     * Ensures all classes in a grade (e.g., 10-A, 10-B, 10-C) have the SAME
+     * basket subject group at the SAME time slot.
+     */
+    private function scheduleGradeWideBaskets(int $gradeId, ?int $academicYearId): void
+    {
+        Log::info("Phase 0: Starting Parallel Basket Scheduling for Grade ID {$gradeId}");
+
+        $grade = \App\Models\Grade::with(['classes'])->find($gradeId);
+        if (!$grade || $grade->classes->isEmpty()) return;
+
+        $classes = $grade->classes;
+        $classIds = $classes->pluck('id')->toArray();
+
+        // 1. Identify Basket Groups
+        // We need to know which basket groups exist for this grade.
+        // We'll query distinct basket_groups from subjects linked to this grade's allocations.
+        $basketGroups = DB::table('subjects')
+            ->join('class_subject_teachers', 'subjects.id', '=', 'class_subject_teachers.subject_id')
+            ->whereIn('class_subject_teachers.class_id', $classIds)
+            ->where('subjects.category', 'basket')
+            ->whereNotNull('subjects.basket_group')
+            ->distinct()
+            ->pluck('subjects.basket_group')
+            ->toArray();
+
+        sort($basketGroups);
+
+        // 2. Schedule each Basket Group
+        foreach ($basketGroups as $groupId) {
+            if ($groupId == 0) continue; // Skip if invalid
+
+            // Resource Gathering: Find ALL teachers and rooms required for this basket group across ALL classes
+            [$requiredTeacherIds, $requiredRoomIds] = $this->getRequiredResourcesForBasket($classIds, $groupId);
+            
+            if (empty($requiredTeacherIds)) {
+                Log::warning("Phase 0: No teachers found for Basket Group {$groupId} in Grade {$gradeId}. Skipping.");
+                continue;
+            }
+
+            // We need 3 periods per basket group
+            $periodsNeeded = 3;
+            $periodsPlaced = 0;
+
+            // Get all potential slots (Working days, Non-break, Non-assembly)
+            $days = WeekDay::where('is_working_day', true)->orderBy('day_number')->get();
+            $slots = TimeSlot::where('is_break', false)->where('is_assembly', false)->orderBy('slot_number')->get();
+
+            // Find Super-Slots coverage
+            $validSlots = [];
+            foreach ($days as $day) {
+                foreach ($slots as $slot) {
+                    if ($this->areResourcesFree($requiredTeacherIds, $requiredRoomIds, $classIds, $day->id, $slot->id, $academicYearId)) {
+                        $validSlots[] = ['day_id' => $day->id, 'slot_id' => $slot->id];
+                    }
+                }
+            }
+
+            // Prioritize: Try to find a double period (consecutive slots)
+            // Naive approach: Look for i and i+1 in validSlots on same day
+            $doubles = [];
+            $singles = [];
+
+            for ($i = 0; $i < count($validSlots) - 1; $i++) {
+                $current = $validSlots[$i];
+                $next = $validSlots[$i+1];
+                
+                // Check if consecutive on same day
+                // Assuming slot IDs are sequential or we check slot_number. 
+                // Let's rely on the array order since we iterated ordered loops.
+                // A better check would be looking at actual slot objects, but for now:
+                if ($current['day_id'] == $next['day_id']) {
+                    // Check if slot IDs are effectively consecutive? 
+                    // TimeSlots might have arbitrary IDs. We should use logic from 'slots' collection.
+                    // But simplified: validSlots are distinct. If they are adjacent in list and same day, they MIGHT be consecutive.
+                    // Let's verify slot connectivity via the 'slots' collection we fetched.
+                     $s1 = $slots->firstWhere('id', $current['slot_id']);
+                     $s2 = $slots->firstWhere('id', $next['slot_id']);
+                     if ($s1 && $s2 && abs($s1->slot_number - $s2->slot_number) == 1) {
+                         $doubles[] = [$current, $next];
+                         $i++; // Skip next since used
+                     } else {
+                         $singles[] = $current;
+                     }
+                } else {
+                     $singles[] = $current;
+                }
+            }
+            
+            // Catch last if not paired
+            // We need to flatten doubles to check if the last valid slot was used
+            $flatDoubles = [];
+            foreach ($doubles as $pair) {
+                $flatDoubles[] = $pair[0];
+                $flatDoubles[] = $pair[1];
+            }
+            
+            if (isset($validSlots[count($validSlots)-1])) {
+                $lastSlot = $validSlots[count($validSlots)-1];
+                $isUsedInDouble = false;
+                // Check if lastSlot is in flatDoubles (by checking day/slot ID)
+                foreach ($flatDoubles as $fd) {
+                    if ($fd['day_id'] == $lastSlot['day_id'] && $fd['slot_id'] == $lastSlot['slot_id']) {
+                        $isUsedInDouble = true;
+                        break;
+                    }
+                }
+                
+                // Also check if it's already in singles (from loop above, if loop ended before last)
+                if (!$isUsedInDouble) {
+                    // Check if already in singles
+                    $alreadySingle = false;
+                    foreach ($singles as $s) {
+                         if ($s['day_id'] == $lastSlot['day_id'] && $s['slot_id'] == $lastSlot['slot_id']) {
+                             $alreadySingle = true;
+                             break;
+                         }
+                    }
+                    if (!$alreadySingle) {
+                        $singles[] = $lastSlot;
+                    }
+                }
+            }
+
+            // Select slots to schedule
+            // We want 1 Double + 1 Single = 3 periods
+            $slotsToUse = [];
+            
+            if (!empty($doubles) && $periodsNeeded >= 2) {
+                // Pick first double
+                $pair = array_shift($doubles);
+                $slotsToUse[] = $pair[0];
+                $slotsToUse[] = $pair[1];
+                $periodsPlaced += 2;
+            }
+
+            // Fill remaining with singles
+            // Re-merge unused doubles into singles for fallback
+            foreach ($doubles as $pair) {
+                $singles[] = $pair[0];
+                $singles[] = $pair[1];
+            }
+            
+            // Removing duplicates from singles just in case logic above was loose
+            $singles = array_map("unserialize", array_unique(array_map("serialize", $singles)));
+
+            foreach ($singles as $single) {
+                if ($periodsPlaced >= $periodsNeeded) break;
+                // Avoid picking same slot if already in slotsToUse (shouldn't happen with valid logic but safe check)
+                $isUsed = false;
+                foreach ($slotsToUse as $u) if ($u['day_id'] == $single['day_id'] && $u['slot_id'] == $single['slot_id']) $isUsed = true;
+                
+                if (!$isUsed) {
+                    $slotsToUse[] = $single;
+                    $periodsPlaced++;
+                }
+            }
+
+            if ($periodsPlaced < $periodsNeeded) {
+                Log::error("Phase 0: FAILED to find enough common slots for Grade {$gradeId}, Basket Group {$groupId}. Wanted {$periodsNeeded}, found {$periodsPlaced}.");
+                // In a stricter system, we might abort. Here we proceed with partial to avoid crash.
+            }
+
+            // 3. ATOMIC INSERT LOGIC
+            // Lock these slots for ALL classes
+            foreach ($slotsToUse as $slotInfo) {
+                $this->saveGradeWideEntry($classIds, $groupId, $slotInfo['day_id'], $slotInfo['slot_id'], $academicYearId);
+            }
+            
+            Log::info("Phase 0: Locked {$periodsPlaced} slots for Grade {$gradeId} Basket Group {$groupId}.");
+        }
+    }
+
+    /**
+     * Helper: Identify ALL teachers and rooms required for a specific basket group
+     * across ALL classes in the grade.
+     */
+    private function getRequiredResourcesForBasket(array $classIds, int $basketGroupId): array
+    {
+        $allocations = ClassSubjectTeacher::whereIn('class_id', $classIds)
+            ->with(['subject'])
+            ->whereHas('subject', function($q) use ($basketGroupId) {
+                $q->where('category', 'basket')
+                  ->where('basket_group', $basketGroupId);
+            })
+            ->get();
+
+        $teacherIds = $allocations->pluck('teacher_id')->unique()->filter()->toArray();
+        $roomIds = $allocations->pluck('room_id')->unique()->filter()->toArray();
+
+        return [$teacherIds, $roomIds];
+    }
+
+    /**
+     * Helper: Check if ALL resources (Teachers, Rooms, Classes) are free at a specific slot.
+     */
+    private function areResourcesFree(array $teacherIds, array $roomIds, array $classIds, int $dayId, int $slotId, ?int $academicYearId): bool
+    {
+        // 1. Check Teachers (Hard Unavailability + Existing Allocations)
+        if (!empty($teacherIds)) {
+            // Unavailability
+            $isUnavailable = TeacherUnavailability::whereIn('teacher_id', $teacherIds)
+                ->where('day_id', $dayId)
+                ->where('period_id', $slotId)
+                ->exists();
+            if ($isUnavailable) return false;
+
+            // Existing Timetable Conflicts
+            $teacherBusy = TimetableEntry::whereIn('teacher_id', $teacherIds)
+                ->where('week_day_id', $dayId)
+                ->where('time_slot_id', $slotId)
+                ->when($academicYearId, fn($q) => $q->where('academic_year_id', $academicYearId))
+                ->exists();
+            if ($teacherBusy) return false;
+        }
+
+        // 2. Check Rooms (Existing Allocations)
+        if (!empty($roomIds)) {
+            $roomBusy = TimetableEntry::whereIn('room_id', $roomIds)
+                ->where('week_day_id', $dayId)
+                ->where('time_slot_id', $slotId)
+                ->when($academicYearId, fn($q) => $q->where('academic_year_id', $academicYearId))
+                ->exists();
+            if ($roomBusy) return false;
+        }
+
+        // 3. Check Classes (Existing Allocations - e.g. from previous Basket Groups)
+        if (!empty($classIds)) {
+            $classBusy = TimetableEntry::whereIn('class_id', $classIds)
+                ->where('week_day_id', $dayId)
+                ->where('time_slot_id', $slotId)
+                ->when($academicYearId, fn($q) => $q->where('academic_year_id', $academicYearId))
+                ->exists();
+            if ($classBusy) return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Helper: Insert locked timetable entries for all classes in the grade.
+     */
+    private function saveGradeWideEntry(array $classIds, int $basketGroupId, int $dayId, int $slotId, ?int $academicYearId): void
+    {
+        // For each class, find the specific subject/teacher they are assigned to for this Basket Group
+        // We need to re-query the allocation to know WHICH subject/teacher specific to 10-A, 10-B etc.
+        
+        $allocations = ClassSubjectTeacher::whereIn('class_id', $classIds)
+            ->with(['subject'])
+            ->whereHas('subject', function($q) use ($basketGroupId) {
+                $q->where('category', 'basket')
+                  ->where('basket_group', $basketGroupId);
+            })
+            ->get()
+            ->keyBy('class_id'); 
+
+        foreach ($classIds as $classId) {
+            if ($alloc = $allocations->get($classId)) {
+                TimetableEntry::create([
+                    'class_id' => $classId,
+                    'day_id' => $dayId, // Note: Schema might use week_day_id or day_id. Existing code used week_day_id?
+                    // Checking existing code in `autoGenerate`: uses `week_day_id`.
+                    // User Request said `day_id` in "TimetableEntry: The final schedule. Columns...".
+                    // But existing code uses `week_day_id`. I MUST use existing schema column name.
+                    'week_day_id' => $dayId, 
+                    'time_slot_id' => $slotId, // Existing uses time_slot_id. User said period_id. I align with EXISTING SCHEMA.
+                    'subject_id' => $alloc->subject_id,
+                    'teacher_id' => $alloc->teacher_id,
+                    'room_id' => $alloc->room_id,
+                    'academic_year_id' => $academicYearId,
+                    'is_locked' => true, // Locking check
+                ]);
+            }
+        }
+    }
 }
+

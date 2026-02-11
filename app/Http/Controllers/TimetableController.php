@@ -39,11 +39,31 @@ class TimetableController extends Controller
         // Use SchoolClass model if available. But the original logic used Allocation distinct.
         // Let's stick to Allocation for now to match the original intent, or switch to SchoolClass/Grade if better.
         // The original efficient query:
-        $availableClasses = Allocation::select('grade', 'class_name')
+        $query = Allocation::select('grade', 'class_name')
             ->distinct()
             ->orderByRaw('CAST(grade AS INTEGER) ASC')
-            ->orderBy('class_name')
-            ->get()
+            ->orderBy('class_name');
+
+        // Filter by Active Grades if set
+        $setting = SystemSetting::where('key', 'active_grades')->first();
+        if ($setting) {
+            $value = $setting->value;
+            $activeGrades = null;
+            if (is_string($value) && $value !== 'Array') {
+                $decoded = json_decode($value, true);
+                if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+                    $activeGrades = $decoded;
+                }
+            } elseif (is_array($value)) {
+                $activeGrades = $value;
+            }
+
+            if (!empty($activeGrades)) {
+                $query->whereIn('grade', array_map('strval', $activeGrades));
+            }
+        }
+
+        $availableClasses = $query->get()
             ->map(function ($item) {
                 return [
                     'grade' => $item->grade,
