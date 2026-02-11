@@ -150,12 +150,12 @@ return [
      * The queue workers that get auto-started on your application start.
      */
     'queue_workers' => [
-        'default' => [
-            'queues' => ['default'],
-            'memory_limit' => 256,
-            'timeout' => 60,
-            'sleep' => 3,
-        ],
+        // 'default' => [
+        //     'queues' => ['default'],
+        //     'memory_limit' => 256,
+        //     'timeout' => 60,
+        //     'sleep' => 3,
+        // ],
     ],
 
     /**
