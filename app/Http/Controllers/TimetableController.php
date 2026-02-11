@@ -274,7 +274,8 @@ class TimetableController extends Controller
     {
         $request->validate(['class_id' => 'required|exists:classes,id']);
 
-        $result = $this->service->fillNonAllocated($request->class_id);
+        $academicYearId = SystemSetting::getActiveAcademicYear();
+        $result = $this->service->fillNonAllocated($request->class_id, $academicYearId);
 
         return response()->json($result);
     }

@@ -363,7 +363,8 @@ class TimetableService
             $allocatedCount += $chainResolved;
         }
 
-        // Phase 4E: Gap filling (optional)
+        // Phase 4E: Gap filling (optional) — fill remaining empty slots
+        // Prioritise under-allocated subjects first, then allow over-allocation
         $unresolvedConflicts = [];
         if ($allowOverAllocation) {
             foreach ($days as $day) {
@@ -371,12 +372,26 @@ class TimetableService
                     if (isset($classSlotMap["{$classId}_{$day->id}_{$slot->id}"])) continue;
 
                     $filled = false;
-                    foreach ($allocations->shuffle() as $alloc) {
+                    // First pass: try subjects that still NEED more periods
+                    foreach ($allocations->sortBy(fn($a) => ($placementCounts[$a->id] ?? 0) - $a->needed) as $alloc) {
+                        $placed = $placementCounts[$alloc->id] ?? 0;
+                        if ($placed >= $alloc->needed) continue; // Already met quota
                         if (!$this->hasConflict($classId, $alloc->teacher_id, $slot->id, $day->id, $teacherSlotMap, $classSlotMap)) {
                             $this->placeEntry($classId, $alloc, $slot->id, $day->id, $academicYearId,
                                 $teacherSlotMap, $classSlotMap, $placementCounts, $daySubjectCounts, $teacherDayCounts);
                             $filled = true;
                             break;
+                        }
+                    }
+                    // Second pass: if still empty, allow any subject (true over-allocation)
+                    if (!$filled) {
+                        foreach ($allocations->shuffle() as $alloc) {
+                            if (!$this->hasConflict($classId, $alloc->teacher_id, $slot->id, $day->id, $teacherSlotMap, $classSlotMap)) {
+                                $this->placeEntry($classId, $alloc, $slot->id, $day->id, $academicYearId,
+                                    $teacherSlotMap, $classSlotMap, $placementCounts, $daySubjectCounts, $teacherDayCounts);
+                                $filled = true;
+                                break;
+                            }
                         }
                     }
 
@@ -452,16 +467,18 @@ class TimetableService
             }
         }
 
-        // Final report
+        // Final report — count by (subject_id, teacher_id) to avoid double-counting
+        // when multiple teachers teach the same subject
         $finalCounts = TimetableEntry::where('class_id', $classId)
-            ->select('subject_id', DB::raw('count(*) as total'))
-            ->groupBy('subject_id')
-            ->pluck('total', 'subject_id');
+            ->select('subject_id', 'teacher_id', DB::raw('count(*) as total'))
+            ->groupBy('subject_id', 'teacher_id')
+            ->get()
+            ->mapWithKeys(fn($row) => ["{$row->subject_id}_{$row->teacher_id}" => $row->total]);
 
         $report = [];
         foreach ($allocations as $alloc) {
             $requested = $alloc->needed;
-            $assigned = $finalCounts[$alloc->subject_id] ?? 0;
+            $assigned = $finalCounts["{$alloc->subject_id}_{$alloc->teacher_id}"] ?? 0;
 
             $report[] = [
                 'subject' => $alloc->subject->name,
@@ -1089,8 +1106,10 @@ class TimetableService
         $days = WeekDay::where('is_working_day', true)->orderBy('day_number')->get();
         $slots = TimeSlot::where('is_break', false)->where('is_assembly', false)->orderBy('slot_number')->get();
 
-        // Find occupied slots for this class
-        $existingEntries = TimetableEntry::where('class_id', $classId)->get();
+        // Find occupied slots for this class (filter by academic year if provided)
+        $existingEntries = TimetableEntry::where('class_id', $classId)
+            ->when($academicYearId, fn($q) => $q->where('academic_year_id', $academicYearId))
+            ->get();
         $occupiedMap = [];
         foreach ($existingEntries as $e) {
             $occupiedMap["{$e->week_day_id}_{$e->time_slot_id}"] = true;
