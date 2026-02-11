@@ -326,6 +326,21 @@ class TimetableController extends Controller
     }
 
     /**
+     * Delete ALL timetable entries for the entire school.
+     */
+    public function deleteAllTimetables()
+    {
+        $count = \App\Models\TimetableEntry::count();
+        \App\Models\TimetableEntry::truncate();
+
+        return response()->json([
+            'success' => true,
+            'deleted' => $count,
+            'message' => "Deleted {$count} timetable entries for the entire school."
+        ]);
+    }
+
+    /**
      * Auto-generate timetables for ALL classes in a grade.
      */
     public function autoGenerateGrade(Request $request)
