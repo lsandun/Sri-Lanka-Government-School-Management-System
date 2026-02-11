@@ -1,0 +1,50 @@
+Grade: Grade 10 (ID: 23)
+Class: 10-A (ID: 59)
+
+=== SUBJECT TABLE DATA ===
+alloc_id=585 | subject_id=82 | name=Buddhism | category=core | basket_group= | default_periods=2 | category_label=Core Subjects
+alloc_id=588 | subject_id=87 | name=Sinhala Language | category=core | basket_group= | default_periods=5 | category_label=Core Subjects
+alloc_id=677 | subject_id=88 | name=Tamil Language | category=core | basket_group= | default_periods=5 | category_label=Core Subjects
+alloc_id=594 | subject_id=89 | name=Mathematics | category=core | basket_group= | default_periods=6 | category_label=Core Subjects
+alloc_id=597 | subject_id=90 | name=Science | category=core | basket_group= | default_periods=5 | category_label=Core Subjects
+alloc_id=591 | subject_id=91 | name=English Language | category=core | basket_group= | default_periods=4 | category_label=Core Subjects
+alloc_id=600 | subject_id=92 | name=History | category=core | basket_group= | default_periods=2 | category_label=Core Subjects
+alloc_id=603 | subject_id=93 | name=Library (Secondary) | category=core | basket_group= | default_periods=1 | category_label=Core Subjects
+alloc_id=606 | subject_id=95 | name=Geography | category=basket | basket_group=1 | default_periods=3 | category_label=කූඩය I / Basket I
+alloc_id=682 | subject_id=96 | name=Civic Education | category=basket | basket_group=1 | default_periods=3 | category_label=කූඩය I / Basket I
+alloc_id=684 | subject_id=98 | name=Business & Accounting Studies | category=basket | basket_group=1 | default_periods=3 | category_label=කූඩය I / Basket I
+alloc_id=686 | subject_id=101 | name=Eastern Music | category=basket | basket_group=2 | default_periods=3 | category_label=කූඩය II / Basket II
+alloc_id=688 | subject_id=102 | name=Western Music | category=basket | basket_group=2 | default_periods=3 | category_label=කූඩය II / Basket II
+alloc_id=607 | subject_id=103 | name=Art | category=basket | basket_group=2 | default_periods=3 | category_label=කූඩය II / Basket II
+alloc_id=693 | subject_id=104 | name=Dancing | category=basket | basket_group=2 | default_periods=3 | category_label=කූඩය II / Basket II
+alloc_id=695 | subject_id=105 | name=Drama & Theatre | category=basket | basket_group=2 | default_periods=3 | category_label=කූඩය II / Basket II
+alloc_id=608 | subject_id=106 | name=ICT | category=basket | basket_group=3 | default_periods=3 | category_label=කූඩය III / Basket III
+alloc_id=700 | subject_id=107 | name=Health & Physical Education | category=basket | basket_group=3 | default_periods=3 | category_label=කූඩය III / Basket III
+alloc_id=702 | subject_id=108 | name=Agriculture & Food Tech | category=basket | basket_group=3 | default_periods=3 | category_label=කූඩය III / Basket III
+alloc_id=704 | subject_id=109 | name=Home Economics | category=basket | basket_group=3 | default_periods=3 | category_label=කූඩය III / Basket III
+alloc_id=707 | subject_id=111 | name=Design & Technology | category=basket | basket_group=3 | default_periods=3 | category_label=කූඩය III / Basket III
+
+Total allocs: 21
+
+=== ALLOCATIONS FROM SERVICE ===
+id=585 | name=Buddhism | subject_category=core | basket_group=NULL | saved_periods=2
+id=588 | name=Sinhala Language | subject_category=core | basket_group=NULL | saved_periods=5
+id=677 | name=Tamil Language | subject_category=core | basket_group=NULL | saved_periods=3
+id=594 | name=Mathematics | subject_category=core | basket_group=NULL | saved_periods=6
+id=597 | name=Science | subject_category=core | basket_group=NULL | saved_periods=6
+id=591 | name=English Language | subject_category=core | basket_group=NULL | saved_periods=5
+id=600 | name=History | subject_category=core | basket_group=NULL | saved_periods=3
+id=603 | name=Library (Secondary) | subject_category=core | basket_group=NULL | saved_periods=1
+id=606 | name=Geography | subject_category=basket | basket_group=1 | saved_periods=3
+id=682 | name=Civic Education | subject_category=basket | basket_group=1 | saved_periods=3
+id=684 | name=Business & Accounting Studies | subject_category=basket | basket_group=1 | saved_periods=3
+id=686 | name=Eastern Music | subject_category=basket | basket_group=2 | saved_periods=3
+id=688 | name=Western Music | subject_category=basket | basket_group=2 | saved_periods=3
+id=607 | name=Art | subject_category=basket | basket_group=2 | saved_periods=3
+id=693 | name=Dancing | subject_category=basket | basket_group=2 | saved_periods=3
+id=695 | name=Drama & Theatre | subject_category=basket | basket_group=2 | saved_periods=3
+id=608 | name=ICT | subject_category=basket | basket_group=3 | saved_periods=3
+id=700 | name=Health & Physical Education | subject_category=basket | basket_group=3 | saved_periods=3
+id=702 | name=Agriculture & Food Tech | subject_category=basket | basket_group=3 | saved_periods=3
+id=704 | name=Home Economics | subject_category=basket | basket_group=3 | saved_periods=3
+id=707 | name=Design & Technology | subject_category=basket | basket_group=3 | saved_periods=3

@@ -80,37 +80,37 @@ const getMinistryKey = (subjectName, subjectCategory) => {
     if (name.includes('general info') || name === 'git' || name === 'g.i.t') return 'git';
 
     // Religion
-    if (['buddhism', 'hinduism', 'islam', 'christianity', 'catholicism'].some(k => name.includes(k))) return 'religion';
+    if (['buddhism', 'hinduism', 'islam', 'christianity', 'catholicism', 'religion', 'agama'].some(k => name.includes(k))) return 'religion';
 
-    // First Language (Sinhala/Tamil as medium of instruction)
-    if ((name.includes('sinhala') || name.includes('tamil')) && !name.includes('second')) return 'first_language';
+    // First Language (Exclude Literature/Sahithya)
+    if ((name.includes('sinhala') || name.includes('tamil')) && !name.includes('second') && !name.includes('literature') && !name.includes('sahithya')) return 'first_language';
 
-    // English
-    if (name.includes('english')) return 'english';
+    // English (Exclude Literature)
+    if (name.includes('english') && !name.includes('literature') && !name.includes('general')) return 'english';
 
-    // Mathematics
-    if (name.includes('math')) return 'mathematics';
+    // Mathematics (Exclude Optional)
+    if (name.includes('math') && !name.includes('optional')) return 'mathematics';
 
-    // Science
-    if (name.includes('science')) return 'science';
+    // Science (Exclude Health/Political)
+    if (name.includes('science') && !name.includes('health') && !name.includes('politic')) return 'science';
 
     // History
-    if (name.includes('history')) return 'history';
+    if (name.includes('history') || name.includes('ithihaasaya')) return 'history';
 
     // Geography (core in Gr 6-9, basket in Gr 10-11)
     if (name.includes('geography') || name.includes('geo')) return subjectCategory === 'basket' ? 'basket' : 'geography';
 
     // Citizenship Education
-    if (['civic', 'citizen'].some(k => name.includes(k))) return subjectCategory === 'basket' ? 'basket' : 'citizenship';
+    if (['civic', 'citizen', 'purawasi'].some(k => name.includes(k))) return subjectCategory === 'basket' ? 'basket' : 'citizenship';
 
     // Applied Technical Skill / PTS / Design & Technology
-    if (name === 'pts' || ['technical', 'design & tech'].some(k => name.includes(k))) return subjectCategory === 'basket' ? 'basket' : 'technical';
+    if (name === 'pts' || ['technical', 'design', 'technology'].some(k => name.includes(k))) return subjectCategory === 'basket' ? 'basket' : 'technical';
 
     // Aesthetic subjects (Art, Music, Dance, Drama)
-    if (['art', 'music', 'dance', 'drama', 'aesthetic'].some(k => name.includes(k))) return subjectCategory === 'basket' ? 'basket' : 'aesthetic';
+    if (['art', 'music', 'dance', 'drama', 'aesthetic', 'sangeetha', 'chithra'].some(k => name.includes(k))) return subjectCategory === 'basket' ? 'basket' : 'aesthetic';
 
     // Health & Physical Education
-    if (['health', 'physical education'].some(k => name.includes(k))) return subjectCategory === 'basket' ? 'basket' : 'health';
+    if (['health', 'physical', 'soukya'].some(k => name.includes(k))) return subjectCategory === 'basket' ? 'basket' : 'health';
 
     // Library
     if (name.includes('library')) return 'library';
@@ -171,11 +171,37 @@ watch(() => props.data.allocations, (newAllocs) => {
         const isBasketGrade = level >= 10 && level <= 11;
         const isAestheticGrade = level >= 6 && level <= 9;
 
+        // Detect dual-language scenario (both Sinhala and Tamil as core subjects)
+        // For Grade 10/11: one is first_language (5 periods), the other is second_language (3 periods)
+        let secondLangAllocId = null;
+        if (isBasketGrade) {
+            const langAllocs = newAllocs.filter(a => {
+                if (a.subject_category === 'basket') return false;
+                const name = (a.subject?.name || '').toLowerCase();
+                return (name.includes('sinhala') || name.includes('tamil')) && !name.includes('second');
+            });
+            if (langAllocs.length >= 2) {
+                // The one with lower saved_periods is the second language
+                langAllocs.sort((a, b) => (b.saved_periods || 0) - (a.saved_periods || 0));
+                secondLangAllocId = langAllocs[1].id; // lower periods = second language
+            }
+        }
+
         localAllocations.value = newAllocs.map(a => {
             const isBasketSubject = a.subject_category === 'basket' && isBasketGrade;
             // Aesthetic subjects in Gr 6-9: basket_group 2 subjects are aesthetic
             const isAestheticSubject = a.subject_category === 'basket' && isAestheticGrade && a.basket_group === 2;
-            const ministryPeriods = (isBasketSubject || isAestheticSubject) ? 3 : getRecommendedPeriods(a.subject?.name || '', a.subject_category || '');
+            
+            let ministryPeriods;
+            if (isBasketSubject || isAestheticSubject) {
+                ministryPeriods = 3;
+            } else if (a.id === secondLangAllocId) {
+                // Second language in a dual-language class gets 3, not 5
+                ministryPeriods = 3;
+            } else {
+                ministryPeriods = getRecommendedPeriods(a.subject?.name || '', a.subject_category || '');
+            }
+
             return {
                 ...a,
                 periods: (isBasketSubject || isAestheticSubject) ? 3 : (a.saved_periods || ministryPeriods),
@@ -622,6 +648,81 @@ const autoGenerate = async () => {
     finally { loading.value = false; }
 };
 
+const resetToStandard = () => {
+    if (!confirm('Reset all subject period counts to the Ministry Standard (Grade 10/11 = 37 periods)?\n\nReligion(2), First Language(5), Second Language(3), English(5), Mathematics(6), Science(6), History(3), Library(1), Baskets(3 each)')) return;
+    
+    // Grade 10/11 standard: 37 allocated + 3 non-allocated = 40
+    // We need to figure out which core subject maps to what count.
+    // The tricky part: both Sinhala and Tamil could be "first language" or "second language"
+    // depending on the school medium. We identify by: the one with MORE current periods
+    // is likely the first language.
+    
+    const level = effectiveGradeLevel.value;
+    if (level !== 10 && level !== 11) return;
+
+    // Standard periods for Grade 10/11 core subjects
+    const STANDARD = {
+        'religion': 2,
+        'first_language': 5,
+        'second_language': 3,
+        'english': 5,
+        'mathematics': 6,
+        'science': 6,
+        'history': 3,
+        'library': 1,
+    };
+
+    // Detect first language vs second language
+    // Find all Sinhala/Tamil allocations that are core (not basket)
+    const langAllocs = localAllocations.value.filter(a => {
+        if (a.is_basket || a.is_aesthetic) return false;
+        const name = (a.subject?.name || '').toLowerCase();
+        return (name.includes('sinhala') || name.includes('tamil')) && !name.includes('second');
+    });
+
+    // The one with higher current periods (or first in list) is first language
+    let firstLangId = null;
+    let secondLangId = null;
+    if (langAllocs.length >= 2) {
+        // Sort by current periods descending - highest is first language
+        langAllocs.sort((a, b) => (b.periods || 0) - (a.periods || 0));
+        firstLangId = langAllocs[0].id;
+        secondLangId = langAllocs[1].id;
+    } else if (langAllocs.length === 1) {
+        firstLangId = langAllocs[0].id;
+    }
+
+    localAllocations.value = localAllocations.value.map(alloc => {
+        // Basket subjects stay at 3 (group-level)
+        if (alloc.is_basket || alloc.is_aesthetic) {
+            return { ...alloc, periods: 3 };
+        }
+
+        const name = (alloc.subject?.name || '').toLowerCase();
+
+        // Handle first lang vs second lang explicitly
+        if (alloc.id === firstLangId) return { ...alloc, periods: STANDARD.first_language };
+        if (alloc.id === secondLangId) return { ...alloc, periods: STANDARD.second_language };
+
+        // Map other subjects
+        if (['buddhism', 'hinduism', 'islam', 'christianity', 'catholicism', 'religion', 'agama'].some(k => name.includes(k)))
+            return { ...alloc, periods: STANDARD.religion };
+        if (name.includes('english') && !name.includes('literature') && !name.includes('general'))
+            return { ...alloc, periods: STANDARD.english };
+        if (name.includes('math'))
+            return { ...alloc, periods: STANDARD.mathematics };
+        if (name.includes('science') && !name.includes('health') && !name.includes('politic'))
+            return { ...alloc, periods: STANDARD.science };
+        if (name.includes('history') || name.includes('ithihaasaya'))
+            return { ...alloc, periods: STANDARD.history };
+        if (name.includes('library'))
+            return { ...alloc, periods: STANDARD.library };
+        
+        // Unknown core subject: keep current periods
+        return alloc;
+    });
+};
+
 </script>
 
 <template>
@@ -935,17 +1036,27 @@ const autoGenerate = async () => {
 
                     <div class="flex justify-between items-center text-xs font-bold bg-white px-2 py-1.5 rounded-lg border border-gray-100 shadow-sm">
                         <span class="text-gray-600">Total:</span>
-                        <span :class="totalPeriodsRequested > maxPeriodsForGrade ? 'text-red-600' : 'text-green-600'">
-                            {{ totalPeriodsRequested }} / {{ maxPeriodsForGrade }}
-                            <span v-if="totalPeriodsRequested < maxPeriodsForGrade" class="text-[9px] text-gray-400 font-normal ml-1">({{ maxPeriodsForGrade - totalPeriodsRequested }} free)</span>
-                        </span>
+                        <div class="flex items-center gap-2">
+                            <span :class="totalPeriodsRequested > maxPeriodsForGrade ? 'text-red-600' : 'text-green-600'">
+                                {{ totalPeriodsRequested }} / {{ maxPeriodsForGrade }}
+                                <span v-if="totalPeriodsRequested < maxPeriodsForGrade" class="text-[9px] text-gray-400 font-normal ml-1">({{ maxPeriodsForGrade - totalPeriodsRequested }} free)</span>
+                            </span>
+                            <button 
+                                v-if="totalPeriodsRequested !== 37 && (effectiveGradeLevel === 10 || effectiveGradeLevel === 11)"
+                                @click="resetToStandard"
+                                class="text-[9px] underline text-blue-600 hover:text-blue-800"
+                                title="Reset all period counts to Ministry Standard (37 allocations)"
+                            >
+                                Reset to Std
+                            </button>
+                        </div>
                     </div>
 
                     <div class="flex items-center gap-2">
                         <label class="relative inline-flex items-center cursor-pointer flex-shrink-0">
                             <input type="checkbox" v-model="allow_over_allocation" class="sr-only peer">
                             <div class="w-8 h-4 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-green-600"></div>
-                            <span class="ml-1 text-[10px] font-bold text-gray-500">Fill Empty</span>
+                            <span class="ml-1 text-[10px] font-bold text-gray-500" title="If checked, remaining empty slots will be filled with random subjects (over-allocation). Leave unchecked to use 'Fill Non-Allocated' button instead.">Over-Allocate</span>
                         </label>
                         <button
                             @click="autoGenerate"
