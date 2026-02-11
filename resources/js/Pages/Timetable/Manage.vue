@@ -50,6 +50,9 @@ const generatingSchool = ref(false);
 const schoolGenResult = ref(null);
 const showSchoolGenResult = ref(false);
 
+// Auto-fill non-allocated option (default ON per ministry standard)
+const autoFillNonAllocated = ref(true);
+
 const breadcrumbs = computed(() => {
     let crumbs = [{ name: 'Timetable', href: '#' }];
     if (selectedGrade.value) crumbs.push({ name: selectedGrade.value.name, href: '#' });
@@ -124,6 +127,7 @@ const generateGrade = async () => {
         const res = await axios.post(route('timetable.auto-generate-grade'), {
             grade_id: selectedGrade.value.id,
             allow_over_allocation: false,
+            auto_fill_non_allocated: autoFillNonAllocated.value,
         });
         gradeGenResult.value = res.data;
         showGradeGenResult.value = true;
@@ -151,7 +155,9 @@ const generateSchool = async () => {
     showSchoolGenResult.value = false;
 
     try {
-        const res = await axios.post(route('timetable.auto-generate-school'), {}, { timeout: 120000 });
+        const res = await axios.post(route('timetable.auto-generate-school'), {
+            auto_fill_non_allocated: autoFillNonAllocated.value,
+        }, { timeout: 120000 });
         schoolGenResult.value = res.data;
         showSchoolGenResult.value = true;
 
@@ -216,6 +222,12 @@ const deleteAllTimetables = async () => {
                                 <SparklesIcon class="w-5 h-5" :class="{'animate-spin': generatingSchool}" />
                                 {{ generatingSchool ? 'Generating Whole School...' : 'Generate Whole School' }}
                             </button>
+
+                            <label class="relative inline-flex items-center cursor-pointer flex-shrink-0">
+                                <input type="checkbox" v-model="autoFillNonAllocated" class="sr-only peer">
+                                <div class="w-8 h-4 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-green-600"></div>
+                                <span class="ml-1.5 text-xs font-bold text-gray-600" title="Auto-fill Non-Allocated periods after generation to reach 40/40 per ministry standard (Gr6-9: 1, Gr10-11: 3, Gr12: 2, Gr13: 4 non-allocated periods)">Fill Non-Allocated</span>
+                            </label>
 
                             <span class="text-xs text-gray-400">aSc-style algorithm: Baskets first, then double periods, then singles with swap optimization</span>
                         </div>
@@ -330,6 +342,12 @@ const deleteAllTimetables = async () => {
                         <div class="p-5">
                             <p class="text-sm text-gray-600 mb-3">{{ schoolGenResult.message }}</p>
 
+                            <!-- Non-allocated fill info -->
+                            <div v-if="schoolGenResult.non_allocated_filled > 0" class="mb-3 inline-flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-xs text-gray-600">
+                                <CheckCircleIcon class="w-4 h-4 text-green-600 flex-shrink-0" />
+                                <span>Auto-filled <strong>{{ schoolGenResult.non_allocated_filled }}</strong> Non-Allocated periods to reach 40/40 per ministry standard.</span>
+                            </div>
+
                             <!-- Phase stats -->
                             <div v-if="schoolGenResult.phases" class="flex flex-wrap gap-3 mb-4">
                                 <div class="bg-purple-50 rounded-lg px-3 py-1.5 text-xs">
@@ -408,6 +426,12 @@ const deleteAllTimetables = async () => {
                         </div>
                         <div class="p-5">
                             <p class="text-sm text-gray-600 mb-3">{{ gradeGenResult.message }}</p>
+
+                            <!-- Non-allocated fill info -->
+                            <div v-if="gradeGenResult.non_allocated_filled > 0" class="mb-3 inline-flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-xs text-gray-600">
+                                <CheckCircleIcon class="w-4 h-4 text-green-600 flex-shrink-0" />
+                                <span>Auto-filled <strong>{{ gradeGenResult.non_allocated_filled }}</strong> Non-Allocated periods to reach 40/40 per ministry standard.</span>
+                            </div>
 
                             <!-- Per-class results -->
                             <div class="grid grid-cols-2 md:grid-cols-4 gap-3">

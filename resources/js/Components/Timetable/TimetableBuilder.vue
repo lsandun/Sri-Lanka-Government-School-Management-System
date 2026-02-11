@@ -149,6 +149,22 @@ const maxPeriodsForGrade = computed(() => {
     return MINISTRY_PERIODS[level].total;
 });
 
+// Allocated periods for the grade (total minus non-allocated)
+// This is the number of periods that should be filled with actual subjects
+const allocatedPeriodsForGrade = computed(() => {
+    const level = effectiveGradeLevel.value;
+    if (!level || !MINISTRY_PERIODS[level]) return 40;
+    const nonAlloc = MINISTRY_PERIODS[level].subjects['non_allocated'] || 0;
+    return MINISTRY_PERIODS[level].total - nonAlloc;
+});
+
+// Non-allocated periods count for the grade
+const nonAllocatedPeriodsForGrade = computed(() => {
+    const level = effectiveGradeLevel.value;
+    if (!level || !MINISTRY_PERIODS[level]) return 0;
+    return MINISTRY_PERIODS[level].subjects['non_allocated'] || 0;
+});
+
 // Basket names mapping
 const BASKET_NAMES = {
     1: { si: 'පළමු කූඩය', en: 'Basket I', color: 'purple' },
@@ -600,9 +616,17 @@ const onEmptyCellClick = async (day, slot) => {
 };
 
 const autoGenerate = async () => {
-    if(!confirm("Auto-generate timetable? This will use the period counts defined in the sidebar.")) return;
+    const nonAllocCount = nonAllocatedPeriodsForGrade.value;
+    const allocCount = allocatedPeriodsForGrade.value;
+    const willAutoFill = !allow_over_allocation.value && nonAllocCount > 0;
+
+    const confirmMsg = willAutoFill
+        ? `Auto-generate timetable?\n\nThis will:\n1. Fill ${allocCount} subject periods (as defined in sidebar)\n2. Auto-fill ${nonAllocCount} Non-Allocated period(s) to reach ${maxPeriodsForGrade.value}/week\n\nMinistry Standard: ${allocCount} allocated + ${nonAllocCount} non-allocated = ${maxPeriodsForGrade.value}`
+        : "Auto-generate timetable? This will use the period counts defined in the sidebar.";
+
+    if(!confirm(confirmMsg)) return;
     loading.value = true;
-    
+
     // 1. Capture Pre-State
     preGenCounts.value = getSubjectCounts();
 
@@ -613,18 +637,19 @@ const autoGenerate = async () => {
     });
 
     try {
-        const res = await axios.post(route('timetable.auto-generate'), { 
+        const res = await axios.post(route('timetable.auto-generate'), {
             class_id: props.classId,
             subject_periods: subjectPeriods,
-            allow_over_allocation: allow_over_allocation.value // Pass flag
+            allow_over_allocation: allow_over_allocation.value,
+            auto_fill_non_allocated: willAutoFill
         });
 
-        
+
         console.log("Auto-Generate Response:", res.data);
 
         // Store Result
         lastGenResult.value = res.data.results;
-        
+
         // 2. Calculate Delta (For Top Card) - strictly additions
         const changes = [];
         (lastGenResult.value.breakdown || []).forEach(item => {
@@ -641,23 +666,18 @@ const autoGenerate = async () => {
         showResultModal.value = true;
 
         emit('refresh');
-    } catch(e) { 
+    } catch(e) {
         console.error(e);
-        alert("Failed during generation."); 
+        alert("Failed during generation.");
     }
     finally { loading.value = false; }
 };
 
 const resetToStandard = () => {
-    if (!confirm('Reset all subject period counts to the Ministry Standard (Grade 10/11 = 37 periods)?\n\nReligion(2), First Language(5), Second Language(3), English(5), Mathematics(6), Science(6), History(3), Library(1), Baskets(3 each)')) return;
-    
-    // Grade 10/11 standard: 37 allocated + 3 non-allocated = 40
-    // We need to figure out which core subject maps to what count.
-    // The tricky part: both Sinhala and Tamil could be "first language" or "second language"
-    // depending on the school medium. We identify by: the one with MORE current periods
-    // is likely the first language.
-    
     const level = effectiveGradeLevel.value;
+    if (!confirm(`Reset all subject period counts to the Ministry Standard (Grade ${level} = ${allocatedPeriodsForGrade.value} allocated periods + ${nonAllocatedPeriodsForGrade.value} non-allocated = ${maxPeriodsForGrade.value})?\n\nReligion(2), First Language(5), Second Language(3), English(5), Mathematics(6), Science(6), History(3), Library(1), Baskets(3 each)`)) return;
+
+    // Grade 10/11 standard: 37 allocated + 3 non-allocated = 40
     if (level !== 10 && level !== 11) return;
 
     // Standard periods for Grade 10/11 core subjects
@@ -1034,21 +1054,31 @@ const resetToStandard = () => {
                 <!-- Footer: Period Counter & Actions (compact) -->
                 <div class="p-2 border-t border-gray-100 bg-gray-50 flex flex-col gap-1.5 sticky bottom-0 z-10">
 
-                    <div class="flex justify-between items-center text-xs font-bold bg-white px-2 py-1.5 rounded-lg border border-gray-100 shadow-sm">
-                        <span class="text-gray-600">Total:</span>
-                        <div class="flex items-center gap-2">
-                            <span :class="totalPeriodsRequested > maxPeriodsForGrade ? 'text-red-600' : 'text-green-600'">
-                                {{ totalPeriodsRequested }} / {{ maxPeriodsForGrade }}
-                                <span v-if="totalPeriodsRequested < maxPeriodsForGrade" class="text-[9px] text-gray-400 font-normal ml-1">({{ maxPeriodsForGrade - totalPeriodsRequested }} free)</span>
-                            </span>
-                            <button 
-                                v-if="totalPeriodsRequested !== 37 && (effectiveGradeLevel === 10 || effectiveGradeLevel === 11)"
-                                @click="resetToStandard"
-                                class="text-[9px] underline text-blue-600 hover:text-blue-800"
-                                title="Reset all period counts to Ministry Standard (37 allocations)"
-                            >
-                                Reset to Std
-                            </button>
+                    <div class="flex flex-col gap-1 bg-white px-2 py-1.5 rounded-lg border border-gray-100 shadow-sm">
+                        <div class="flex justify-between items-center text-xs font-bold">
+                            <span class="text-gray-600">Allocated:</span>
+                            <div class="flex items-center gap-2">
+                                <span :class="totalPeriodsRequested > allocatedPeriodsForGrade ? 'text-red-600' : totalPeriodsRequested === allocatedPeriodsForGrade ? 'text-green-600' : 'text-orange-600'">
+                                    {{ totalPeriodsRequested }} / {{ allocatedPeriodsForGrade }}
+                                    <span v-if="totalPeriodsRequested < allocatedPeriodsForGrade" class="text-[9px] text-gray-400 font-normal ml-1">({{ allocatedPeriodsForGrade - totalPeriodsRequested }} remaining)</span>
+                                </span>
+                                <button
+                                    v-if="totalPeriodsRequested !== allocatedPeriodsForGrade && (effectiveGradeLevel === 10 || effectiveGradeLevel === 11)"
+                                    @click="resetToStandard"
+                                    class="text-[9px] underline text-blue-600 hover:text-blue-800"
+                                    :title="`Reset all period counts to Ministry Standard (${allocatedPeriodsForGrade} allocations)`"
+                                >
+                                    Reset to Std
+                                </button>
+                            </div>
+                        </div>
+                        <div v-if="nonAllocatedPeriodsForGrade > 0" class="flex justify-between items-center text-[10px] text-gray-500">
+                            <span>Non-Allocated:</span>
+                            <span class="font-bold">{{ nonAllocatedPeriodsForGrade }} period{{ nonAllocatedPeriodsForGrade > 1 ? 's' : '' }} (auto-filled on Generate)</span>
+                        </div>
+                        <div class="flex justify-between items-center text-[10px] text-gray-400 border-t border-gray-50 pt-0.5">
+                            <span>Weekly Total:</span>
+                            <span class="font-bold">{{ totalPeriodsRequested + nonAllocatedPeriodsForGrade }} / {{ maxPeriodsForGrade }}</span>
                         </div>
                     </div>
 
@@ -1060,11 +1090,11 @@ const resetToStandard = () => {
                         </label>
                         <button
                             @click="autoGenerate"
-                            :disabled="loading || totalPeriodsRequested > maxPeriodsForGrade"
+                            :disabled="loading || totalPeriodsRequested > allocatedPeriodsForGrade"
                             class="flex-1 py-1.5 px-2 bg-[#2d5a2d] hover:bg-[#244824] text-white rounded-lg text-xs font-bold shadow-sm transition-all flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             <ArrowPathIcon class="w-3.5 h-3.5 mr-1" :class="{'animate-spin': loading}" />
-                            {{ totalPeriodsRequested > maxPeriodsForGrade ? 'Over Capacity' : 'Generate' }}
+                            {{ totalPeriodsRequested > allocatedPeriodsForGrade ? 'Over Capacity' : 'Generate' }}
                         </button>
                     </div>
 
@@ -1118,8 +1148,8 @@ const resetToStandard = () => {
                       </transition>
                     </Menu>
 
-                    <div v-if="totalPeriodsRequested > maxPeriodsForGrade" class="text-[9px] text-center text-red-500 font-bold">
-                        Reduce to {{ maxPeriodsForGrade }} periods max to generate.
+                    <div v-if="totalPeriodsRequested > allocatedPeriodsForGrade" class="text-[9px] text-center text-red-500 font-bold">
+                        Reduce to {{ allocatedPeriodsForGrade }} allocated periods max to generate. ({{ nonAllocatedPeriodsForGrade }} non-allocated will be auto-filled)
                     </div>
                 </div>
             </div>
