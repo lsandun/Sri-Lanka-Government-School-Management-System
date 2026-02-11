@@ -42,8 +42,8 @@ const flash = computed(() => usePage().props.flash);
     <div class="min-h-screen bg-gray-100 flex">
         <!-- Sidebar -->
         <aside class="fixed inset-y-0 left-0 w-64 bg-[#2c5f2d] text-white transition-transform duration-300 transform md:translate-x-0 z-40 shadow-2xl flex flex-col"
-             :class="showingNavigationDropdown ? 'translate-x-0' : '-translate-x-full md:translate-x-0'"
-            
+             :class="showingNavigationDropdown ? 'translate-x-0' : '-translate-x-full md:translate-x-0'">
+
             <!-- Logo Area -->
             <div class="flex items-center justify-center min-h-[5rem] py-4 bg-[#1e4420]/50 border-b border-[#3a7a3b]/30 backdrop-blur-sm px-3 text-center transition-all duration-300">
                 <div class="flex flex-col items-center w-full">
