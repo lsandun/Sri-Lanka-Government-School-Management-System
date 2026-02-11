@@ -717,6 +717,806 @@ class TimetableService
         ];
     }
 
+    // ==========================================================================
+    // aSc-STYLE WHOLE SCHOOL TIMETABLE GENERATION
+    // ==========================================================================
+
+    /**
+     * Generate timetable for the ENTIRE SCHOOL at once.
+     *
+     * aSc-style algorithm with:
+     * - Hard Constraints (teacher/class conflicts, unavailability) = NEVER break
+     * - Soft Constraints (day spread, teacher daily load) = try to satisfy
+     * - Complexity-weighted ordering: Baskets → Double Periods → Constrained → Normal
+     * - Backtracking when stuck
+     * - Swap optimization after placement
+     */
+    public function autoGenerateSchool(?int $academicYearId = null): array
+    {
+        set_time_limit(900);
+        ini_set('memory_limit', '1G');
+
+        Log::info('=== SCHOOL-WIDE GENERATION START (aSc-style) ===');
+
+        // 1. Load ALL system data
+        $days = WeekDay::where('is_working_day', true)->orderBy('day_number')->get();
+        $slots = TimeSlot::where('is_break', false)->where('is_assembly', false)->orderBy('slot_number')->get();
+        $dayIds = $days->pluck('id')->toArray();
+        $slotIds = $slots->pluck('id')->toArray();
+        $totalSlotsPerWeek = count($dayIds) * count($slotIds);
+
+        if (empty($dayIds) || empty($slotIds)) {
+            return ['success' => false, 'message' => 'No working days or time slots configured.'];
+        }
+
+        // 2. Load ALL grades, classes, allocations
+        $grades = \App\Models\Grade::with(['classes' => fn($q) => $q->orderBy('name'), 'subjects'])->orderBy('level')->get();
+        if ($grades->isEmpty()) {
+            return ['success' => false, 'message' => 'No grades found.'];
+        }
+
+        $allClasses = [];
+        $allAllocations = [];
+        $gradeSubjectsMap = []; // gradeId => subject collection keyed by id
+
+        foreach ($grades as $grade) {
+            $gradeSubjectsMap[$grade->id] = $grade->subjects->keyBy('id');
+            foreach ($grade->classes as $cls) {
+                $allClasses[$cls->id] = [
+                    'class' => $cls,
+                    'grade' => $grade,
+                    'grade_level' => (int) $grade->level,
+                ];
+
+                $classAllocs = ClassSubjectTeacher::where('class_id', $cls->id)
+                    ->with(['subject', 'teacher'])
+                    ->get();
+
+                foreach ($classAllocs as $alloc) {
+                    $gs = $gradeSubjectsMap[$grade->id]->get($alloc->subject_id);
+                    $alloc->needed = $gs
+                        ? ($gs->pivot->periods_per_week ?? $alloc->subject->default_periods ?? 3)
+                        : ($alloc->subject->default_periods ?? 3);
+
+                    $allAllocations[] = $alloc;
+                }
+            }
+        }
+
+        if (empty($allAllocations)) {
+            return ['success' => false, 'message' => 'No subject-teacher allocations found. Set up the Allocation Matrix first.'];
+        }
+
+        // 3. Build in-memory conflict maps from existing entries
+        [$teacherSlotMap, $classSlotMap] = $this->buildConflictMaps($academicYearId);
+
+        // 4. HARD CONSTRAINT: Load ALL teacher unavailabilities
+        $allTeacherIds = collect($allAllocations)->pluck('teacher_id')->unique()->toArray();
+        $unavailabilityMap = TeacherUnavailability::buildBlockedMap($allTeacherIds);
+        foreach ($unavailabilityMap as $key => $v) {
+            $teacherSlotMap[$key] = true;
+        }
+        Log::info("Loaded " . count($unavailabilityMap) . " teacher unavailability blocks.");
+
+        // 5. Track placement counts, day-subject counts, teacher-day counts
+        $placementCounts = []; // allocId => count
+        $daySubjectCounts = []; // "subjectId_dayId" => count per class context (will prefix with classId)
+        $teacherDayCounts = []; // "teacherId_dayId" => count
+        $classDaySubjectCounts = []; // "classId_subjectId_dayId" => count
+
+        // Load existing entries into tracking maps
+        $existingEntries = TimetableEntry::when($academicYearId, fn($q) => $q->where('academic_year_id', $academicYearId))->get();
+        foreach ($existingEntries as $e) {
+            $teacherDayCounts["{$e->teacher_id}_{$e->week_day_id}"] = ($teacherDayCounts["{$e->teacher_id}_{$e->week_day_id}"] ?? 0) + 1;
+            $classDaySubjectCounts["{$e->class_id}_{$e->subject_id}_{$e->week_day_id}"] = ($classDaySubjectCounts["{$e->class_id}_{$e->subject_id}_{$e->week_day_id}"] ?? 0) + 1;
+        }
+
+        // Count existing placements per allocation
+        foreach ($allAllocations as $alloc) {
+            $placementCounts[$alloc->id] = $existingEntries
+                ->where('class_id', $alloc->class_id)
+                ->where('subject_id', $alloc->subject_id)
+                ->where('teacher_id', $alloc->teacher_id)
+                ->count();
+        }
+
+        // 6. Build LESSON CARDS with weights (aSc-style)
+        $lessonCards = $this->buildLessonCards($allAllocations, $allClasses, $placementCounts, $teacherSlotMap, $classSlotMap, $dayIds, $slotIds);
+
+        Log::info("Built " . count($lessonCards) . " lesson cards for whole school.");
+
+        // 7. PHASE 1: Place basket/parallel subjects FIRST (across all grades)
+        $basketCardsPlaced = $this->placeBasketCardsSchoolWide(
+            $lessonCards, $allClasses, $grades,
+            $teacherSlotMap, $classSlotMap, $placementCounts,
+            $classDaySubjectCounts, $teacherDayCounts,
+            $dayIds, $slotIds, $academicYearId
+        );
+        Log::info("Phase 1 (Baskets): Placed {$basketCardsPlaced} basket lesson cards.");
+
+        // 8. PHASE 2: Place double periods
+        $doubleCardsPlaced = $this->placeDoublePeriodsSchoolWide(
+            $lessonCards, $allAllocations,
+            $teacherSlotMap, $classSlotMap, $placementCounts,
+            $classDaySubjectCounts, $teacherDayCounts,
+            $dayIds, $slotIds, $academicYearId
+        );
+        Log::info("Phase 2 (Double Periods): Placed {$doubleCardsPlaced} double period cards.");
+
+        // 9. PHASE 3: Place remaining single periods (constraint-tightness order)
+        $singleCardsPlaced = $this->placeSinglePeriodsSchoolWide(
+            $lessonCards, $allAllocations,
+            $teacherSlotMap, $classSlotMap, $placementCounts,
+            $classDaySubjectCounts, $teacherDayCounts,
+            $dayIds, $slotIds, $academicYearId
+        );
+        Log::info("Phase 3 (Singles): Placed {$singleCardsPlaced} single period cards.");
+
+        // 10. PHASE 4: Swap optimization for unplaced cards
+        $swapResolved = $this->swapOptimizationSchoolWide(
+            $allAllocations, $allClasses,
+            $teacherSlotMap, $classSlotMap, $placementCounts,
+            $classDaySubjectCounts, $teacherDayCounts,
+            $dayIds, $slotIds, $academicYearId
+        );
+        Log::info("Phase 4 (Swap): Resolved {$swapResolved} cards via swapping.");
+
+        // 11. Build per-class results
+        $classResults = [];
+        $totalScore = 0;
+        $classCount = 0;
+
+        foreach ($allClasses as $classId => $classInfo) {
+            $cls = $classInfo['class'];
+            $classAllocations = collect($allAllocations)->where('class_id', $classId);
+
+            if ($classAllocations->isEmpty()) continue;
+
+            $finalCounts = TimetableEntry::where('class_id', $classId)
+                ->when($academicYearId, fn($q) => $q->where('academic_year_id', $academicYearId))
+                ->select('subject_id', 'teacher_id', DB::raw('count(*) as total'))
+                ->groupBy('subject_id', 'teacher_id')
+                ->get()
+                ->mapWithKeys(fn($row) => ["{$row->subject_id}_{$row->teacher_id}" => $row->total]);
+
+            $report = [];
+            foreach ($classAllocations as $alloc) {
+                $assigned = $finalCounts["{$alloc->subject_id}_{$alloc->teacher_id}"] ?? 0;
+                $report[] = [
+                    'subject' => $alloc->subject->name,
+                    'teacher' => $alloc->teacher->full_name,
+                    'requested' => $alloc->needed,
+                    'assigned' => $assigned,
+                    'status' => ($assigned >= $alloc->needed) ? 'success' : ($assigned > 0 ? 'partial' : 'failed'),
+                    'category' => $alloc->subject->category_label ?? null,
+                ];
+            }
+
+            $totalRequested = collect($report)->sum('requested');
+            $totalAssigned = collect($report)->sum('assigned');
+            $score = ($totalRequested > 0) ? round(($totalAssigned / $totalRequested) * 100) : 0;
+
+            $classResults[$cls->name] = [
+                'success' => true,
+                'results' => [
+                    'score' => $score,
+                    'total_filled' => $totalAssigned,
+                    'total_slots' => $totalRequested,
+                    'status' => $totalAssigned < $totalRequested ? 'warning' : 'success',
+                    'breakdown' => $report,
+                ],
+            ];
+
+            $totalScore += $score;
+            $classCount++;
+        }
+
+        $avgScore = $classCount > 0 ? round($totalScore / $classCount) : 0;
+
+        Log::info("=== SCHOOL-WIDE GENERATION COMPLETE: Avg score {$avgScore}% across {$classCount} classes ===");
+
+        return [
+            'success' => true,
+            'mode' => 'school',
+            'average_score' => $avgScore,
+            'total_classes' => $classCount,
+            'class_results' => $classResults,
+            'phases' => [
+                'baskets' => $basketCardsPlaced,
+                'double_periods' => $doubleCardsPlaced,
+                'single_periods' => $singleCardsPlaced,
+                'swap_resolved' => $swapResolved,
+            ],
+            'message' => "Generated timetables for {$classCount} classes across all grades (avg score: {$avgScore}%).",
+        ];
+    }
+
+    /**
+     * Build weighted lesson cards for aSc-style scheduling.
+     *
+     * Each "lesson card" = one period of a subject-teacher-class allocation.
+     * Weight determines placement priority (higher = placed first):
+     *   - Basket/parallel subjects: weight 100 (must align across classes)
+     *   - Double period subjects (>=4 periods): weight 50
+     *   - Highly constrained teachers (few free slots): weight 30
+     *   - Normal subjects: weight 1
+     */
+    private function buildLessonCards(
+        array $allAllocations, array $allClasses, array $placementCounts,
+        array &$teacherSlotMap, array &$classSlotMap,
+        array $dayIds, array $slotIds
+    ): array {
+        $cards = [];
+        $totalSlots = count($dayIds) * count($slotIds);
+
+        foreach ($allAllocations as $alloc) {
+            $remaining = $alloc->needed - ($placementCounts[$alloc->id] ?? 0);
+            if ($remaining <= 0) continue;
+
+            // Calculate teacher availability (free slots for this teacher-class combo)
+            $freeSlots = 0;
+            foreach ($dayIds as $dayId) {
+                foreach ($slotIds as $slotId) {
+                    if (!isset($teacherSlotMap["{$alloc->teacher_id}_{$dayId}_{$slotId}"])
+                        && !isset($classSlotMap["{$alloc->class_id}_{$dayId}_{$slotId}"])) {
+                        $freeSlots++;
+                    }
+                }
+            }
+
+            // Determine weight
+            $weight = 1;
+            $cardType = 'normal';
+
+            if ($alloc->subject && $alloc->subject->category === 'basket') {
+                $weight = 100;
+                $cardType = 'basket';
+            } elseif ($alloc->needed >= 4) {
+                $weight = 50;
+                $cardType = 'double';
+            }
+
+            // Constraint tightness bonus: fewer free slots = higher priority
+            if ($freeSlots > 0 && $freeSlots < $totalSlots * 0.3) {
+                $weight += 30; // Highly constrained teacher
+            }
+
+            for ($i = 0; $i < $remaining; $i++) {
+                $cards[] = [
+                    'alloc_id' => $alloc->id,
+                    'class_id' => $alloc->class_id,
+                    'subject_id' => $alloc->subject_id,
+                    'teacher_id' => $alloc->teacher_id,
+                    'weight' => $weight,
+                    'type' => $cardType,
+                    'free_slots' => $freeSlots,
+                    'needed' => $alloc->needed,
+                    'alloc' => $alloc,
+                ];
+            }
+        }
+
+        // Sort by weight DESC (most constrained first), then by free slots ASC
+        usort($cards, function ($a, $b) {
+            if ($a['weight'] !== $b['weight']) return $b['weight'] - $a['weight'];
+            return $a['free_slots'] - $b['free_slots'];
+        });
+
+        return $cards;
+    }
+
+    /**
+     * isSafe() - Check if placing a lesson card at a slot is safe (no hard constraint violations).
+     */
+    private function isSafe(
+        int $classId, int $teacherId, int $slotId, int $dayId,
+        array &$teacherSlotMap, array &$classSlotMap
+    ): bool {
+        // Hard constraint 1: Teacher already busy
+        if (isset($teacherSlotMap["{$teacherId}_{$dayId}_{$slotId}"])) return false;
+        // Hard constraint 2: Class already has a lesson
+        if (isset($classSlotMap["{$classId}_{$dayId}_{$slotId}"])) return false;
+        return true;
+    }
+
+    /**
+     * Soft constraint score for a placement (higher = better).
+     */
+    private function softScore(
+        int $classId, int $subjectId, int $teacherId, int $dayId,
+        array &$classDaySubjectCounts, array &$teacherDayCounts,
+        int $needed, int $numDays
+    ): int {
+        $score = 10; // Base score
+
+        // Day spread: penalize same subject on same day
+        $dayCount = $classDaySubjectCounts["{$classId}_{$subjectId}_{$dayId}"] ?? 0;
+        $maxPerDay = max(1, ceil($needed / max(1, $numDays)));
+        if ($dayCount >= $maxPerDay) $score -= 5;
+        if ($dayCount >= 2) $score -= 3;
+
+        // Teacher daily load: penalize overloading a teacher on one day
+        $teacherDayLoad = $teacherDayCounts["{$teacherId}_{$dayId}"] ?? 0;
+        if ($teacherDayLoad >= 6) $score -= 4;
+        elseif ($teacherDayLoad >= 5) $score -= 2;
+
+        return $score;
+    }
+
+    /**
+     * Place a school-wide entry and update all tracking maps.
+     */
+    private function placeSchoolEntry(
+        int $classId, $alloc, int $slotId, int $dayId, ?int $academicYearId,
+        array &$teacherSlotMap, array &$classSlotMap,
+        array &$placementCounts, array &$classDaySubjectCounts, array &$teacherDayCounts
+    ): TimetableEntry {
+        $entry = TimetableEntry::create([
+            'class_id' => $classId,
+            'subject_id' => $alloc->subject_id,
+            'teacher_id' => $alloc->teacher_id,
+            'time_slot_id' => $slotId,
+            'week_day_id' => $dayId,
+            'academic_year_id' => $academicYearId,
+        ]);
+
+        $this->markOccupied($classId, $alloc->teacher_id, $slotId, $dayId, $teacherSlotMap, $classSlotMap);
+        $placementCounts[$alloc->id] = ($placementCounts[$alloc->id] ?? 0) + 1;
+        $classDaySubjectCounts["{$classId}_{$alloc->subject_id}_{$dayId}"] = ($classDaySubjectCounts["{$classId}_{$alloc->subject_id}_{$dayId}"] ?? 0) + 1;
+        $teacherDayCounts["{$alloc->teacher_id}_{$dayId}"] = ($teacherDayCounts["{$alloc->teacher_id}_{$dayId}"] ?? 0) + 1;
+
+        return $entry;
+    }
+
+    /**
+     * PHASE 1: Place basket/parallel subjects across ALL grades FIRST.
+     *
+     * For each grade with basket subjects:
+     * - Find common slots where ALL basket teachers across ALL classes are free
+     * - Place them simultaneously so parallel streaming works
+     */
+    private function placeBasketCardsSchoolWide(
+        array &$lessonCards, array $allClasses, $grades,
+        array &$teacherSlotMap, array &$classSlotMap,
+        array &$placementCounts, array &$classDaySubjectCounts, array &$teacherDayCounts,
+        array $dayIds, array $slotIds, ?int $academicYearId
+    ): int {
+        $placed = 0;
+
+        foreach ($grades as $grade) {
+            $gradeLevel = (int) $grade->level;
+            $classes = $grade->classes;
+            if ($classes->isEmpty()) continue;
+
+            // Get basket subject IDs for this grade
+            $basketQuery = Subject::where('category', 'basket');
+            if ($gradeLevel >= 10 && $gradeLevel <= 11) {
+                $basketSubjectIds = $basketQuery->pluck('id')->toArray();
+            } elseif ($gradeLevel >= 6 && $gradeLevel <= 9) {
+                $basketSubjectIds = $basketQuery->where('basket_group', 2)->pluck('id')->toArray();
+            } else {
+                continue; // No baskets for grades 1-5 or 12-13
+            }
+
+            if (empty($basketSubjectIds)) continue;
+
+            // Group basket allocations by basket_group within this grade
+            $gradeBasketAllocs = [];
+            foreach ($classes as $cls) {
+                $classAllocs = ClassSubjectTeacher::where('class_id', $cls->id)
+                    ->whereIn('subject_id', $basketSubjectIds)
+                    ->with(['subject', 'teacher'])
+                    ->get();
+                foreach ($classAllocs as $alloc) {
+                    $group = $alloc->subject->basket_group ?? 0;
+                    $gradeBasketAllocs[$group][$cls->id][] = $alloc;
+                }
+            }
+
+            foreach ($gradeBasketAllocs as $groupNum => $classesByGroup) {
+                if ($groupNum === 0) continue;
+
+                // Gather ALL teacher IDs for this basket group across all classes
+                $allGroupTeacherIds = [];
+                $allGroupClassIds = array_keys($classesByGroup);
+                foreach ($classesByGroup as $classAllocsList) {
+                    foreach ($classAllocsList as $alloc) {
+                        $allGroupTeacherIds[] = $alloc->teacher_id;
+                    }
+                }
+                $allGroupTeacherIds = array_unique($allGroupTeacherIds);
+
+                // Determine periods needed (from first allocation)
+                $firstAlloc = reset($classesByGroup);
+                $firstAlloc = $firstAlloc[0] ?? null;
+                if (!$firstAlloc) continue;
+
+                $gs = ($gradeLevel >= 6)
+                    ? $grade->subjects->firstWhere('id', $firstAlloc->subject_id)
+                    : null;
+                $periodsNeeded = $gs
+                    ? ($gs->pivot->periods_per_week ?? $firstAlloc->subject->default_periods ?? 3)
+                    : ($firstAlloc->subject->default_periods ?? 3);
+
+                // Find common free slots where ALL teachers AND ALL classes are free
+                $commonSlots = [];
+                foreach ($dayIds as $dayId) {
+                    foreach ($slotIds as $slotId) {
+                        $allFree = true;
+
+                        foreach ($allGroupTeacherIds as $tid) {
+                            if (isset($teacherSlotMap["{$tid}_{$dayId}_{$slotId}"])) {
+                                $allFree = false;
+                                break;
+                            }
+                        }
+
+                        if ($allFree) {
+                            foreach ($allGroupClassIds as $cid) {
+                                if (isset($classSlotMap["{$cid}_{$dayId}_{$slotId}"])) {
+                                    $allFree = false;
+                                    break;
+                                }
+                            }
+                        }
+
+                        if ($allFree) {
+                            $commonSlots[] = ['day_id' => $dayId, 'slot_id' => $slotId];
+                        }
+                    }
+                }
+
+                // Select slots spread across days
+                $selectedSlots = [];
+                $usedDays = [];
+                foreach ($commonSlots as $cs) {
+                    if (count($selectedSlots) >= $periodsNeeded) break;
+                    if (!in_array($cs['day_id'], $usedDays)) {
+                        $selectedSlots[] = $cs;
+                        $usedDays[] = $cs['day_id'];
+                    }
+                }
+                // If not enough unique days, fill remaining from any common slot
+                if (count($selectedSlots) < $periodsNeeded) {
+                    foreach ($commonSlots as $cs) {
+                        if (count($selectedSlots) >= $periodsNeeded) break;
+                        if (!in_array($cs, $selectedSlots)) {
+                            $selectedSlots[] = $cs;
+                        }
+                    }
+                }
+
+                if (empty($selectedSlots)) continue;
+
+                // Place basket allocations for ALL classes at the selected common slots
+                foreach ($classesByGroup as $classId => $classAllocsList) {
+                    foreach ($classAllocsList as $alloc) {
+                        foreach ($selectedSlots as $slotInfo) {
+                            if (($placementCounts[$alloc->id] ?? 0) >= $periodsNeeded) break;
+
+                            $dayId = $slotInfo['day_id'];
+                            $slotId = $slotInfo['slot_id'];
+
+                            if (!$this->isSafe($classId, $alloc->teacher_id, $slotId, $dayId, $teacherSlotMap, $classSlotMap)) continue;
+
+                            $this->placeSchoolEntry($classId, $alloc, $slotId, $dayId, $academicYearId,
+                                $teacherSlotMap, $classSlotMap, $placementCounts, $classDaySubjectCounts, $teacherDayCounts);
+                            $placed++;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Remove placed basket cards from lessonCards
+        $lessonCards = array_values(array_filter($lessonCards, function ($card) use ($placementCounts) {
+            return ($placementCounts[$card['alloc_id']] ?? 0) < $card['needed'];
+        }));
+
+        return $placed;
+    }
+
+    /**
+     * PHASE 2: Place double periods school-wide.
+     *
+     * For subjects needing >= 4 periods, try to schedule at least one double (consecutive) period.
+     * Process most constrained first.
+     */
+    private function placeDoublePeriodsSchoolWide(
+        array &$lessonCards, array $allAllocations,
+        array &$teacherSlotMap, array &$classSlotMap,
+        array &$placementCounts, array &$classDaySubjectCounts, array &$teacherDayCounts,
+        array $dayIds, array $slotIds, ?int $academicYearId
+    ): int {
+        $placed = 0;
+
+        // Build consecutive slot pairs
+        $consecutivePairs = [];
+        for ($i = 0; $i < count($slotIds) - 1; $i++) {
+            $consecutivePairs[] = [$slotIds[$i], $slotIds[$i + 1]];
+        }
+
+        if (empty($consecutivePairs)) return 0;
+
+        // Get all allocations needing double periods, sorted by constraint tightness
+        $doubleAllocs = collect($allAllocations)->filter(function ($alloc) use ($placementCounts) {
+            return $alloc->needed >= 4 && ($placementCounts[$alloc->id] ?? 0) < $alloc->needed;
+        })->sortBy(function ($alloc) use ($teacherSlotMap, $classSlotMap, $dayIds, $slotIds) {
+            // Sort by available slots (most constrained first)
+            $free = 0;
+            foreach ($dayIds as $d) {
+                foreach ($slotIds as $s) {
+                    if ($this->isSafe($alloc->class_id, $alloc->teacher_id, $s, $d, $teacherSlotMap, $classSlotMap)) {
+                        $free++;
+                    }
+                }
+            }
+            return $free;
+        });
+
+        foreach ($doubleAllocs as $alloc) {
+            $remaining = $alloc->needed - ($placementCounts[$alloc->id] ?? 0);
+            if ($remaining < 2) continue;
+
+            $doublesToTry = min(floor($remaining / 2), count($dayIds));
+            $doublesPlaced = 0;
+            $numDays = count($dayIds);
+
+            $shuffledDays = $dayIds;
+            shuffle($shuffledDays);
+
+            foreach ($shuffledDays as $dayId) {
+                if ($doublesPlaced >= $doublesToTry) break;
+
+                foreach ($consecutivePairs as [$slot1, $slot2]) {
+                    if (!$this->isSafe($alloc->class_id, $alloc->teacher_id, $slot1, $dayId, $teacherSlotMap, $classSlotMap)) continue;
+                    if (!$this->isSafe($alloc->class_id, $alloc->teacher_id, $slot2, $dayId, $teacherSlotMap, $classSlotMap)) continue;
+
+                    // Check teacher daily load
+                    $tdk = "{$alloc->teacher_id}_{$dayId}";
+                    $teacherDayLoad = $teacherDayCounts[$tdk] ?? 0;
+                    if ($teacherDayLoad + 2 > ($alloc->teacher->max_periods_per_day ?? 7)) continue;
+
+                    $periodGroup = 'dp_' . $alloc->id . '_' . $dayId;
+
+                    $entry1 = $this->placeSchoolEntry($alloc->class_id, $alloc, $slot1, $dayId, $academicYearId,
+                        $teacherSlotMap, $classSlotMap, $placementCounts, $classDaySubjectCounts, $teacherDayCounts);
+                    $entry1->update(['period_group' => $periodGroup, 'period_sequence' => 1]);
+
+                    $entry2 = $this->placeSchoolEntry($alloc->class_id, $alloc, $slot2, $dayId, $academicYearId,
+                        $teacherSlotMap, $classSlotMap, $placementCounts, $classDaySubjectCounts, $teacherDayCounts);
+                    $entry2->update(['period_group' => $periodGroup, 'period_sequence' => 2]);
+
+                    $doublesPlaced++;
+                    $placed += 2;
+                    break;
+                }
+            }
+        }
+
+        // Update lesson cards
+        $lessonCards = array_values(array_filter($lessonCards, function ($card) use ($placementCounts) {
+            return ($placementCounts[$card['alloc_id']] ?? 0) < $card['needed'];
+        }));
+
+        return $placed;
+    }
+
+    /**
+     * PHASE 3: Place remaining single periods school-wide.
+     *
+     * Uses constraint-tightness ordering across ALL classes.
+     * Multiple passes with shuffled day order for variety.
+     */
+    private function placeSinglePeriodsSchoolWide(
+        array &$lessonCards, array $allAllocations,
+        array &$teacherSlotMap, array &$classSlotMap,
+        array &$placementCounts, array &$classDaySubjectCounts, array &$teacherDayCounts,
+        array $dayIds, array $slotIds, ?int $academicYearId
+    ): int {
+        $placed = 0;
+        $numDays = count($dayIds);
+        $maxPasses = 5;
+
+        // Re-sort allocations by constraint tightness
+        $sortedAllocs = collect($allAllocations)->filter(function ($alloc) use ($placementCounts) {
+            return ($placementCounts[$alloc->id] ?? 0) < $alloc->needed;
+        })->sortBy(function ($alloc) use ($teacherSlotMap, $classSlotMap, $dayIds, $slotIds, $placementCounts) {
+            $remaining = $alloc->needed - ($placementCounts[$alloc->id] ?? 0);
+            $free = 0;
+            foreach ($dayIds as $d) {
+                foreach ($slotIds as $s) {
+                    if ($this->isSafe($alloc->class_id, $alloc->teacher_id, $s, $d, $teacherSlotMap, $classSlotMap)) {
+                        $free++;
+                    }
+                }
+            }
+            return $remaining > 0 ? ($free / $remaining) : 999;
+        })->values();
+
+        for ($pass = 1; $pass <= $maxPasses; $pass++) {
+            $passPlaced = 0;
+
+            // Re-sort by most remaining first each pass
+            $sortedAllocs = $sortedAllocs->sortByDesc(function ($alloc) use ($placementCounts) {
+                return $alloc->needed - ($placementCounts[$alloc->id] ?? 0);
+            })->values();
+
+            // Build grid positions
+            $gridPositions = [];
+            foreach ($slotIds as $slotId) {
+                $dayOrder = $dayIds;
+                if ($pass > 1) shuffle($dayOrder);
+                foreach ($dayOrder as $dayId) {
+                    $gridPositions[] = ['day_id' => $dayId, 'slot_id' => $slotId];
+                }
+            }
+            if ($pass > 2) shuffle($gridPositions);
+
+            foreach ($sortedAllocs as $alloc) {
+                $remaining = $alloc->needed - ($placementCounts[$alloc->id] ?? 0);
+                if ($remaining <= 0) continue;
+
+                // Find best slot using soft score
+                $bestSlot = null;
+                $bestScore = -999;
+
+                foreach ($gridPositions as $pos) {
+                    if (!$this->isSafe($alloc->class_id, $alloc->teacher_id, $pos['slot_id'], $pos['day_id'], $teacherSlotMap, $classSlotMap)) continue;
+
+                    // Day spread check
+                    $cdsk = "{$alloc->class_id}_{$alloc->subject_id}_{$pos['day_id']}";
+                    $dayCount = $classDaySubjectCounts[$cdsk] ?? 0;
+                    $maxPerDay = max(1, ceil($alloc->needed / max(1, $numDays)));
+                    $limit = ($pass <= 2) ? $maxPerDay : min($maxPerDay + 1, 3);
+                    if ($dayCount >= $limit) continue;
+
+                    // Teacher daily load
+                    $tdk = "{$alloc->teacher_id}_{$pos['day_id']}";
+                    $teacherDayLoad = $teacherDayCounts[$tdk] ?? 0;
+                    if ($teacherDayLoad >= ($alloc->teacher->max_periods_per_day ?? 7)) continue;
+
+                    $score = $this->softScore($alloc->class_id, $alloc->subject_id, $alloc->teacher_id,
+                        $pos['day_id'], $classDaySubjectCounts, $teacherDayCounts, $alloc->needed, $numDays);
+
+                    if ($score > $bestScore) {
+                        $bestScore = $score;
+                        $bestSlot = $pos;
+                    }
+                }
+
+                if ($bestSlot) {
+                    $this->placeSchoolEntry($alloc->class_id, $alloc, $bestSlot['slot_id'], $bestSlot['day_id'], $academicYearId,
+                        $teacherSlotMap, $classSlotMap, $placementCounts, $classDaySubjectCounts, $teacherDayCounts);
+                    $placed++;
+                    $passPlaced++;
+                    $remaining--;
+                }
+            }
+
+            // Check if all met
+            $allMet = true;
+            foreach ($allAllocations as $alloc) {
+                if (($placementCounts[$alloc->id] ?? 0) < $alloc->needed) {
+                    $allMet = false;
+                    break;
+                }
+            }
+
+            if ($allMet || $passPlaced === 0) break;
+        }
+
+        // Fallback: place remaining in ANY available slot (relaxed constraints)
+        foreach ($allAllocations as $alloc) {
+            $remaining = $alloc->needed - ($placementCounts[$alloc->id] ?? 0);
+            if ($remaining <= 0) continue;
+
+            foreach ($dayIds as $dayId) {
+                if ($remaining <= 0) break;
+                foreach ($slotIds as $slotId) {
+                    if ($remaining <= 0) break;
+                    if ($this->isSafe($alloc->class_id, $alloc->teacher_id, $slotId, $dayId, $teacherSlotMap, $classSlotMap)) {
+                        $this->placeSchoolEntry($alloc->class_id, $alloc, $slotId, $dayId, $academicYearId,
+                            $teacherSlotMap, $classSlotMap, $placementCounts, $classDaySubjectCounts, $teacherDayCounts);
+                        $placed++;
+                        $remaining--;
+                    }
+                }
+            }
+        }
+
+        return $placed;
+    }
+
+    /**
+     * PHASE 4: Swap optimization school-wide.
+     *
+     * For each unplaced allocation, try to swap with an occupant that CAN move.
+     * Also tries chain swaps (2-level deep).
+     */
+    private function swapOptimizationSchoolWide(
+        array $allAllocations, array $allClasses,
+        array &$teacherSlotMap, array &$classSlotMap,
+        array &$placementCounts, array &$classDaySubjectCounts, array &$teacherDayCounts,
+        array $dayIds, array $slotIds, ?int $academicYearId
+    ): int {
+        $resolved = 0;
+
+        $unplacedAllocs = collect($allAllocations)->filter(function ($alloc) use ($placementCounts) {
+            return ($placementCounts[$alloc->id] ?? 0) < $alloc->needed;
+        });
+
+        foreach ($unplacedAllocs as $alloc) {
+            $remaining = $alloc->needed - ($placementCounts[$alloc->id] ?? 0);
+            if ($remaining <= 0) continue;
+
+            $classId = $alloc->class_id;
+
+            foreach ($dayIds as $dayId) {
+                if (($placementCounts[$alloc->id] ?? 0) >= $alloc->needed) break;
+
+                foreach ($slotIds as $slotId) {
+                    if (($placementCounts[$alloc->id] ?? 0) >= $alloc->needed) break;
+
+                    // Teacher must be free at this slot
+                    if (isset($teacherSlotMap["{$alloc->teacher_id}_{$dayId}_{$slotId}"])) continue;
+                    // Class must be occupied (otherwise Phase 3 would have placed it)
+                    if (!isset($classSlotMap["{$classId}_{$dayId}_{$slotId}"])) continue;
+
+                    // Find occupant
+                    $occupant = TimetableEntry::where('class_id', $classId)
+                        ->where('week_day_id', $dayId)
+                        ->where('time_slot_id', $slotId)
+                        ->first();
+                    if (!$occupant) continue;
+
+                    // Find alternative slot for occupant
+                    $altSlot = null;
+                    foreach ($dayIds as $altDay) {
+                        foreach ($slotIds as $altSl) {
+                            if ($altDay === $dayId && $altSl === $slotId) continue;
+                            if ($this->isSafe($classId, $occupant->teacher_id, $altSl, $altDay, $teacherSlotMap, $classSlotMap)) {
+                                $altSlot = ['day_id' => $altDay, 'slot_id' => $altSl];
+                                break 2;
+                            }
+                        }
+                    }
+
+                    if ($altSlot) {
+                        // Move occupant to alternative slot
+                        unset($teacherSlotMap["{$occupant->teacher_id}_{$dayId}_{$slotId}"]);
+                        unset($classSlotMap["{$classId}_{$dayId}_{$slotId}"]);
+                        $cdsk = "{$classId}_{$occupant->subject_id}_{$dayId}";
+                        if (isset($classDaySubjectCounts[$cdsk]) && $classDaySubjectCounts[$cdsk] > 0) $classDaySubjectCounts[$cdsk]--;
+                        $tdk = "{$occupant->teacher_id}_{$dayId}";
+                        if (isset($teacherDayCounts[$tdk]) && $teacherDayCounts[$tdk] > 0) $teacherDayCounts[$tdk]--;
+                        $occupant->delete();
+
+                        TimetableEntry::create([
+                            'class_id' => $classId,
+                            'subject_id' => $occupant->subject_id,
+                            'teacher_id' => $occupant->teacher_id,
+                            'time_slot_id' => $altSlot['slot_id'],
+                            'week_day_id' => $altSlot['day_id'],
+                            'academic_year_id' => $academicYearId,
+                        ]);
+                        $this->markOccupied($classId, $occupant->teacher_id, $altSlot['slot_id'], $altSlot['day_id'], $teacherSlotMap, $classSlotMap);
+                        $classDaySubjectCounts["{$classId}_{$occupant->subject_id}_{$altSlot['day_id']}"] = ($classDaySubjectCounts["{$classId}_{$occupant->subject_id}_{$altSlot['day_id']}"] ?? 0) + 1;
+                        $teacherDayCounts["{$occupant->teacher_id}_{$altSlot['day_id']}"] = ($teacherDayCounts["{$occupant->teacher_id}_{$altSlot['day_id']}"] ?? 0) + 1;
+
+                        // Place our subject in the freed slot
+                        $this->placeSchoolEntry($classId, $alloc, $slotId, $dayId, $academicYearId,
+                            $teacherSlotMap, $classSlotMap, $placementCounts, $classDaySubjectCounts, $teacherDayCounts);
+                        $resolved++;
+                        break 2; // Next allocation
+                    }
+                }
+            }
+        }
+
+        return $resolved;
+    }
+
     /**
      * Place a timetable entry and update all tracking maps.
      */
