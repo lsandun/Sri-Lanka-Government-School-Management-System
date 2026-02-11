@@ -57,8 +57,9 @@ const MINISTRY_PERIODS = {
     8:  { total: 40, subjects: { 'religion': 2, 'first_language': 5, 'english': 5, 'mathematics': 5, 'science': 5, 'history': 2, 'geography': 2, 'citizenship': 2, 'technical': 3, 'aesthetic': 3, 'second_language': 2, 'health': 2, 'library': 1, 'non_allocated': 1 } },
     9:  { total: 40, subjects: { 'religion': 2, 'first_language': 5, 'english': 5, 'mathematics': 5, 'science': 5, 'history': 2, 'geography': 2, 'citizenship': 2, 'technical': 3, 'aesthetic': 3, 'second_language': 2, 'health': 2, 'library': 1, 'non_allocated': 1 } },
     // SECONDARY SECTION - Senior / O/L (Grades 10-11)
-    10: { total: 40, subjects: { 'religion': 2, 'first_language': 5, 'english': 5, 'mathematics': 6, 'science': 6, 'history': 3, 'basket': 3, 'library': 1, 'non_allocated': 3 } },
-    11: { total: 40, subjects: { 'religion': 2, 'first_language': 5, 'english': 5, 'mathematics': 6, 'science': 3, 'history': 3, 'basket': 3, 'library': 1, 'non_allocated': 3 } },
+    // Government Standard: Religion(2) + First Language(5) + English(5) + Math(6) + Science(3) + History(3) + Health(1) + Library(1) + Non-Allocated(5) + Basket01(3) + Basket02(3) + Basket03(3) = 40
+    10: { total: 40, subjects: { 'religion': 2, 'first_language': 5, 'english': 5, 'mathematics': 6, 'science': 3, 'history': 3, 'health': 1, 'basket': 3, 'library': 1, 'non_allocated': 5 } },
+    11: { total: 40, subjects: { 'religion': 2, 'first_language': 5, 'english': 5, 'mathematics': 6, 'science': 3, 'history': 3, 'health': 1, 'basket': 3, 'library': 1, 'non_allocated': 5 } },
     // ADVANCED LEVEL (Grades 12-13)
     12: { total: 40, subjects: { 'al_main': 10, 'general_english': 6, 'git': 2, 'non_allocated': 2 } },
     13: { total: 40, subjects: { 'al_main': 10, 'general_english': 6, 'non_allocated': 4 } },
