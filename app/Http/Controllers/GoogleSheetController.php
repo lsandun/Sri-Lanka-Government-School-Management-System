@@ -18,6 +18,8 @@ class GoogleSheetController extends Controller
         return Inertia::render('GoogleSheets/Index', [
             'configs' => GoogleSheetConfig::orderByDesc('updated_at')->get(),
             'subjects' => Subject::orderBy('name')->pluck('name'),
+            'studentCount' => Student::count(),
+            'teacherCount' => Teacher::count(),
         ]);
     }
 
@@ -30,6 +32,11 @@ class GoogleSheetController extends Controller
             'data_type' => 'required|in:students,teachers,results',
             'column_mapping' => 'nullable|array',
         ]);
+
+        // Extract sheet ID from full URL if pasted
+        if (preg_match('/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/', $validated['sheet_id'], $matches)) {
+            $validated['sheet_id'] = $matches[1];
+        }
 
         GoogleSheetConfig::create($validated);
 
@@ -60,22 +67,28 @@ class GoogleSheetController extends Controller
                 throw new \Exception('No data found in the sheet.');
             }
 
-            $imported = 0;
             $headers = array_shift($rows);
+            $result = ['created' => 0, 'updated' => 0, 'skipped' => 0, 'errors' => []];
 
             if ($config->data_type === 'students') {
-                $imported = $this->importStudents($rows, $headers, $config->column_mapping);
+                $result = $this->importStudents($rows, $headers, $config->column_mapping);
             } elseif ($config->data_type === 'teachers') {
-                $imported = $this->importTeachers($rows, $headers, $config->column_mapping);
+                $result = $this->importTeachers($rows, $headers, $config->column_mapping);
+            }
+
+            $total = $result['created'] + $result['updated'];
+            $syncLog = "Total: {$total} | New: {$result['created']} | Updated: {$result['updated']} | Skipped: {$result['skipped']}";
+            if (!empty($result['errors'])) {
+                $syncLog .= ' | Errors: ' . count($result['errors']);
             }
 
             $config->update([
                 'sync_status' => 'success',
                 'last_synced_at' => now(),
-                'sync_log' => "Successfully imported {$imported} records.",
+                'sync_log' => $syncLog,
             ]);
 
-            return back()->with('success', "Synced {$imported} records from Google Sheet.");
+            return back()->with('success', $syncLog);
         } catch (\Exception $e) {
             Log::error('Google Sheet sync failed: ' . $e->getMessage());
             $config->update([
@@ -194,15 +207,21 @@ class GoogleSheetController extends Controller
             }
 
             $headers = array_shift($rows);
-            $imported = 0;
+            $result = ['created' => 0, 'updated' => 0, 'skipped' => 0, 'errors' => []];
 
             if ($request->data_type === 'students') {
-                $imported = $this->importStudents($rows, $headers, null);
+                $result = $this->importStudents($rows, $headers, null);
             } elseif ($request->data_type === 'teachers') {
-                $imported = $this->importTeachers($rows, $headers, null);
+                $result = $this->importTeachers($rows, $headers, null);
             }
 
-            return back()->with('success', "Successfully imported {$imported} records from uploaded file.");
+            $total = $result['created'] + $result['updated'];
+            $msg = "Total: {$total} | New: {$result['created']} | Updated: {$result['updated']} | Skipped: {$result['skipped']}";
+            if (!empty($result['errors'])) {
+                $msg .= ' | Errors: ' . count($result['errors']) . ' (' . implode(', ', array_slice($result['errors'], 0, 3)) . ')';
+            }
+
+            return back()->with('success', $msg);
         } catch (\Exception $e) {
             Log::error('CSV upload failed: ' . $e->getMessage());
             return back()->withErrors(['file' => 'Import failed: ' . $e->getMessage()]);
@@ -242,132 +261,155 @@ class GoogleSheetController extends Controller
     }
 
     /**
-     * Import students with soft-delete awareness.
-     * If a record with the same index_number is soft-deleted, it will be restored and updated.
-     * This prevents duplicate entries and data loss on re-sync.
+     * Import students with soft-delete awareness and merge support.
+     * If a record with the same index_number exists, it will be updated (merged).
+     * If soft-deleted, it will be restored and updated.
+     * Returns detailed stats: created, updated, skipped, errors.
      */
     private function importStudents($rows, $headers, $mapping)
     {
         $mapping = $mapping ?: $this->autoMapStudentColumns($headers);
-        $imported = 0;
+        $result = ['created' => 0, 'updated' => 0, 'skipped' => 0, 'errors' => []];
 
-        foreach ($rows as $row) {
-            $data = array_combine($headers, array_pad($row, count($headers), ''));
+        foreach ($rows as $rowIndex => $row) {
+            try {
+                $data = array_combine($headers, array_pad($row, count($headers), ''));
 
-            $indexNumber = $data[$mapping['index_number'] ?? 'Index Number'] ?? null;
-            if (!$indexNumber) continue;
-
-            $updateData = [
-                'full_name' => trim($data[$mapping['full_name'] ?? 'Full Name'] ?? ''),
-                'grade' => trim($data[$mapping['grade'] ?? 'Grade'] ?? ''),
-                'class' => trim($data[$mapping['class'] ?? 'Class'] ?? ''),
-                'full_name' => trim($data[$mapping['full_name'] ?? 'Full Name'] ?? ''),
-                'grade' => trim($data[$mapping['grade'] ?? 'Grade'] ?? ''),
-                'class' => trim($data[$mapping['class'] ?? 'Class'] ?? ''),
-                'guardian_name' => trim($data[$mapping['guardian_name'] ?? 'Guardian Name'] ?? ''),
-                'contact_number' => trim($data[$mapping['contact_number'] ?? 'Contact'] ?? ''),
-                'gender' => trim($data[$mapping['gender'] ?? 'Gender'] ?? ''),
-                'address' => trim($data[$mapping['address'] ?? 'Address'] ?? ''),
-                'dob' => $this->parseDate($data[$mapping['dob'] ?? 'Date of Birth'] ?? null),
-                'admission_date' => $this->parseDate($data[$mapping['admission_date'] ?? 'Admission Date'] ?? null),
-                'parent_email' => trim($data[$mapping['parent_email'] ?? 'Parent Email'] ?? ''),
-                'sync_source' => 'google_sheet',
-                'status' => 'Active',
-            ];
-
-            // Check including soft-deleted records to prevent duplicates
-            $existing = Student::withTrashed()->where('index_number', trim($indexNumber))->first();
-            if ($existing) {
-                if ($existing->trashed()) {
-                    $existing->restore(); // Restore if previously soft-deleted
+                $indexNumber = trim($data[$mapping['index_number'] ?? 'Index Number'] ?? '');
+                if (!$indexNumber) {
+                    $result['skipped']++;
+                    continue;
                 }
-                $existing->update($updateData);
-            } else {
-                Student::create(array_merge(['index_number' => trim($indexNumber)], $updateData));
-            }
 
-            $imported++;
+                $updateData = [
+                    'full_name' => trim($data[$mapping['full_name'] ?? 'Full Name'] ?? ''),
+                    'grade' => trim($data[$mapping['grade'] ?? 'Grade'] ?? ''),
+                    'class' => trim($data[$mapping['class'] ?? 'Class'] ?? ''),
+                    'guardian_name' => trim($data[$mapping['guardian_name'] ?? 'Guardian Name'] ?? ''),
+                    'contact_number' => trim($data[$mapping['contact_number'] ?? 'Contact'] ?? ''),
+                    'gender' => trim($data[$mapping['gender'] ?? 'Gender'] ?? ''),
+                    'address' => trim($data[$mapping['address'] ?? 'Address'] ?? ''),
+                    'dob' => $this->parseDate($data[$mapping['dob'] ?? 'Date of Birth'] ?? null),
+                    'admission_date' => $this->parseDate($data[$mapping['admission_date'] ?? 'Admission Date'] ?? null),
+                    'parent_email' => trim($data[$mapping['parent_email'] ?? 'Parent Email'] ?? ''),
+                    'sync_source' => 'google_sheet',
+                    'status' => 'Active',
+                ];
+
+                // Only update fields that have non-empty values (merge, don't overwrite with blanks)
+                $updateData = array_filter($updateData, fn($v) => $v !== '' && $v !== null);
+                $updateData['sync_source'] = 'google_sheet';
+
+                // Check including soft-deleted records to prevent duplicates
+                $existing = Student::withTrashed()->where('index_number', $indexNumber)->first();
+                if ($existing) {
+                    if ($existing->trashed()) {
+                        $existing->restore();
+                    }
+                    $existing->update($updateData);
+                    $result['updated']++;
+                } else {
+                    Student::create(array_merge(['index_number' => $indexNumber], $updateData));
+                    $result['created']++;
+                }
+            } catch (\Exception $e) {
+                $result['errors'][] = "Row " . ($rowIndex + 2) . ": " . $e->getMessage();
+                $result['skipped']++;
+            }
         }
 
-        return $imported;
+        return $result;
     }
 
     /**
-     * Import teachers with soft-delete awareness.
+     * Import teachers with soft-delete awareness and merge support.
      * Uses Emp Number as the primary identifier.
      * Auto-generates Employee ID if missing.
+     * Returns detailed stats: created, updated, skipped, errors.
      */
     private function importTeachers($rows, $headers, $mapping)
     {
         $mapping = $mapping ?: $this->autoMapTeacherColumns($headers);
-        $imported = 0;
+        $result = ['created' => 0, 'updated' => 0, 'skipped' => 0, 'errors' => []];
 
-        foreach ($rows as $row) {
-            $data = array_combine($headers, array_pad($row, count($headers), ''));
+        foreach ($rows as $rowIndex => $row) {
+            try {
+                $data = array_combine($headers, array_pad($row, count($headers), ''));
 
-            // Emp Number is now the required field
-            $empNumber = trim($data[$mapping['emp_number'] ?? 'Emp Number'] ?? '');
-            if (!$empNumber) continue;
-
-            // Auto-generate employee_id if not provided
-            $empId = "EMP-{$empNumber}";
-
-            $updateData = [
-                'emp_number' => $empNumber,
-                'full_name' => trim($data[$mapping['full_name'] ?? 'Full Name'] ?? ''),
-                'nic' => trim($data[$mapping['nic'] ?? 'NIC'] ?? ''),
-                'phone' => trim($data[$mapping['phone'] ?? 'Phone'] ?? ''),
-                'designation' => trim($data[$mapping['designation'] ?? 'Designation'] ?? 'Teacher'),
-                'service_grade' => trim($data[$mapping['service_grade'] ?? 'Service Grade'] ?? 'Class 3-II'),
-                'epf_no' => trim($data[$mapping['epf_no'] ?? 'EPF No'] ?? ''),
-                'teacher_reg_no' => trim($data[$mapping['teacher_reg_no'] ?? 'Teacher Reg No'] ?? ''),
-                'salary_increment_date' => $this->parseDate($data[$mapping['salary_increment_date'] ?? 'Salary Increment Date'] ?? null),
-                'gender' => trim($data[$mapping['gender'] ?? 'Gender'] ?? ''),
-                'title' => trim($data[$mapping['title'] ?? 'Title'] ?? 'Mr'),
-                'dob' => $this->parseDate($data[$mapping['dob'] ?? 'Date of Birth'] ?? null),
-                'address' => trim($data[$mapping['address'] ?? 'Address'] ?? ''),
-                'email' => trim($data[$mapping['email'] ?? 'Email'] ?? ''),
-                'appointment_date' => $this->parseDate($data[$mapping['appointment_date'] ?? 'Appointment Date'] ?? null),
-                'date_joined_school' => $this->parseDate($data[$mapping['date_joined_school'] ?? 'Date Joined School'] ?? null),
-                'status' => 'Active',
-            ];
-
-            // Check including soft-deleted records to prevent duplicates
-            // Match by Emp Number primarily, or Employee ID as fallback
-            $existing = Teacher::withTrashed()
-                ->where('emp_number', $empNumber)
-                ->orWhere('employee_id', $empId)
-                ->first();
-            if ($existing) {
-                if ($existing->trashed()) {
-                    $existing->restore();
+                $empNumber = trim($data[$mapping['emp_number'] ?? 'Emp Number'] ?? '');
+                if (!$empNumber) {
+                    $result['skipped']++;
+                    continue;
                 }
-                $existing->update($updateData);
-            } else {
-                // Ensure employee_id is unique before creating
-                if (Teacher::withTrashed()->where('employee_id', $empId)->exists()) {
-                    $empId .= '-' . uniqid(); // Fallback for very rare collisions
-                }
-                Teacher::create(array_merge(['employee_id' => $empId], $updateData));
-            }
 
-            // Handle Subjects column (same as before)
-            $subjectsStr = trim($data[$mapping['subjects'] ?? 'Subjects'] ?? '');
-            if ($subjectsStr) {
-                $teacher = Teacher::withTrashed()->where('emp_number', $empNumber)->first();
-                if ($teacher) {
-                    $subjectNames = array_map('trim', explode(',', $subjectsStr));
-                    $subjectIds = Subject::whereIn('name', $subjectNames)->pluck('id')->toArray();
-                    if (!empty($subjectIds)) {
-                        $teacher->subjects()->syncWithoutDetaching($subjectIds);
+                $empId = "EMP-{$empNumber}";
+
+                $updateData = [
+                    'emp_number' => $empNumber,
+                    'full_name' => trim($data[$mapping['full_name'] ?? 'Full Name'] ?? ''),
+                    'nic' => trim($data[$mapping['nic'] ?? 'NIC'] ?? ''),
+                    'phone' => trim($data[$mapping['phone'] ?? 'Phone'] ?? ''),
+                    'designation' => trim($data[$mapping['designation'] ?? 'Designation'] ?? ''),
+                    'service_grade' => trim($data[$mapping['service_grade'] ?? 'Service Grade'] ?? ''),
+                    'epf_no' => trim($data[$mapping['epf_no'] ?? 'EPF No'] ?? ''),
+                    'teacher_reg_no' => trim($data[$mapping['teacher_reg_no'] ?? 'Teacher Reg No'] ?? ''),
+                    'salary_increment_date' => $this->parseDate($data[$mapping['salary_increment_date'] ?? 'Salary Increment Date'] ?? null),
+                    'gender' => trim($data[$mapping['gender'] ?? 'Gender'] ?? ''),
+                    'title' => trim($data[$mapping['title'] ?? 'Title'] ?? ''),
+                    'dob' => $this->parseDate($data[$mapping['dob'] ?? 'Date of Birth'] ?? null),
+                    'address' => trim($data[$mapping['address'] ?? 'Address'] ?? ''),
+                    'email' => trim($data[$mapping['email'] ?? 'Email'] ?? ''),
+                    'appointment_date' => $this->parseDate($data[$mapping['appointment_date'] ?? 'Appointment Date'] ?? null),
+                    'date_joined_school' => $this->parseDate($data[$mapping['date_joined_school'] ?? 'Date Joined School'] ?? null),
+                    'status' => 'Active',
+                ];
+
+                // Only update fields that have non-empty values (merge, don't overwrite with blanks)
+                $updateData = array_filter($updateData, fn($v) => $v !== '' && $v !== null);
+                $updateData['emp_number'] = $empNumber; // Always keep emp_number
+
+                $existing = Teacher::withTrashed()
+                    ->where('emp_number', $empNumber)
+                    ->orWhere('employee_id', $empId)
+                    ->first();
+
+                if ($existing) {
+                    if ($existing->trashed()) {
+                        $existing->restore();
+                    }
+                    $existing->update($updateData);
+                    $result['updated']++;
+                } else {
+                    if (Teacher::withTrashed()->where('employee_id', $empId)->exists()) {
+                        $empId .= '-' . uniqid();
+                    }
+                    // Set defaults for new records only
+                    $updateData['designation'] = $updateData['designation'] ?? 'Teacher';
+                    $updateData['service_grade'] = $updateData['service_grade'] ?? 'Class 3-II';
+                    $updateData['title'] = $updateData['title'] ?? 'Mr';
+                    Teacher::create(array_merge(['employee_id' => $empId], $updateData));
+                    $result['created']++;
+                }
+
+                // Handle Subjects column
+                $subjectsStr = trim($data[$mapping['subjects'] ?? 'Subjects'] ?? '');
+                if ($subjectsStr) {
+                    $teacher = Teacher::withTrashed()->where('emp_number', $empNumber)->first();
+                    if ($teacher) {
+                        $subjectNames = array_map('trim', explode(',', $subjectsStr));
+                        $subjectIds = Subject::whereIn('name', $subjectNames)->pluck('id')->toArray();
+                        if (!empty($subjectIds)) {
+                            $teacher->subjects()->syncWithoutDetaching($subjectIds);
+                        }
                     }
                 }
+            } catch (\Exception $e) {
+                $result['errors'][] = "Row " . ($rowIndex + 2) . ": " . $e->getMessage();
+                $result['skipped']++;
             }
-
-            $imported++;
         }
 
-        return $imported;
+        return $result;
     }
 
     private function autoMapStudentColumns($headers)
