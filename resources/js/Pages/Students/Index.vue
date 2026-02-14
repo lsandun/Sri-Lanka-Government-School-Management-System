@@ -11,6 +11,7 @@ const props = defineProps({
     filters: Object,
     trashedCount: { type: Number, default: 0 },
     activeGrades: { type: Array, default: () => [] },
+    classBreakdown: { type: Object, default: () => ({}) },
 });
 
 const search = ref(props.filters.search || '');
@@ -119,6 +120,40 @@ const daysUntilPurge = (deletedAt) => {
     <Head title="Students" />
     <AuthenticatedLayout>
         <template #header>Student Management</template>
+
+        <!-- Stats Section -->
+        <div v-if="!isTrashed && form.status === 'Active'" class="mb-6 grid grid-cols-1 md:grid-cols-4 gap-4">
+            <!-- Total/Filtered Count Card -->
+            <div class="bg-gradient-to-br from-[#2c5f2d] to-[#1e4420] text-white rounded-2xl p-4 shadow-lg flex items-center justify-between">
+                <div>
+                    <h3 class="text-sm font-medium text-green-100 opacity-90">
+                        <span v-if="form.grade && form.class">Grade {{ form.grade }} - {{ form.class }}</span>
+                        <span v-else-if="form.grade">Grade {{ form.grade }} Total</span>
+                        <span v-else>Total Active Students</span>
+                    </h3>
+                    <p class="text-3xl font-bold mt-1">{{ students.total }}</p>
+                </div>
+                <div class="bg-white/20 p-2 rounded-xl backdrop-blur-sm">
+                    <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+                </div>
+            </div>
+
+            <!-- Class Breakdown (Only visible when Grade is selected but Class is NOT) -->
+            <div v-if="form.grade && !form.class && Object.keys(classBreakdown).length > 0" class="col-span-1 md:col-span-3 bg-white border border-gray-100 rounded-2xl p-4 shadow-sm flex flex-col justify-center">
+                <h3 class="text-xs font-bold text-gray-500 uppercase tracking-wide mb-3">Class Breakdown</h3>
+                <div class="flex flex-wrap gap-2 text-[10px] md:text-sm">
+                    <div v-for="(count, className) in classBreakdown" :key="className" class="flex items-center bg-gray-50 rounded-lg px-3 py-1.5 border border-gray-100 group hover:border-green-200 transition-colors">
+                        <div class="h-8 w-8 rounded-full bg-green-100 text-[#2c5f2d] flex items-center justify-center font-bold mr-2 text-xs">
+                            {{ className.replace(form.grade + '-', '').replace(form.grade, '') }}
+                        </div>
+                        <div class="flex flex-col">
+                            <span class="text-xs text-gray-400 font-medium">Class {{ className.replace(form.grade + '-', '') }}</span>
+                            <span class="font-bold text-gray-800">{{ count }} <span class="text-[10px] font-normal text-gray-400">students</span></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
 
         <div class="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div>

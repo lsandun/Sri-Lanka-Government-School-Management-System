@@ -12,12 +12,28 @@ class StudentController extends Controller
 {
     public function index(Request $request)
     {
+        // 1. Fetch active grades from settings FIRST
+        $settings = \App\Models\SystemSetting::where('key', 'active_grades')->first();
+        $activeGrades = $settings ? array_values((array)$settings->value) : range(1, 13);
+        \Illuminate\Support\Facades\Log::info('Active Grades sent to Student Index:', ['grades' => $activeGrades]);
+
         $status = $request->input('status', 'Active');
 
         if ($status === 'trashed') {
             $query = Student::onlyTrashed();
         } else {
             $query = Student::query()->where('status', $status);
+        }
+
+        // 2. Apply Active Grades Filter (Global for this page)
+        // If the user hasn't selected a specific grade (or even if they have, we validate it essentially),
+        // we ensure we only show students from the active grades.
+        if (!$request->filled('grade')) {
+            $query->whereIn('grade', $activeGrades);
+        } else {
+            // If user selected a grade, we trust the dropdown (which is filtered by activeGrades)
+            // but we could also enforce it here:
+            $query->where('grade', $request->grade);
         }
 
         if ($request->filled('search')) {
@@ -28,10 +44,6 @@ class StudentController extends Controller
                   ->orWhere('guardian_name', 'like', "%{$search}%")
                   ->orWhere('contact_number', 'like', "%{$search}%");
             });
-        }
-
-        if ($request->filled('grade')) {
-            $query->where('grade', $request->grade);
         }
 
         if ($request->filled('class')) {
@@ -45,18 +57,23 @@ class StudentController extends Controller
 
         $trashedCount = Student::onlyTrashed()->count();
 
-        // Fetch active grades from settings
-        $settings = \App\Models\SystemSetting::where('key', 'active_grades')->first();
-        // Ensure it is a plain array (list)
-        $activeGrades = $settings ? array_values((array)$settings->value) : range(1, 13); // Default to 1-13 if not set
-
-        \Illuminate\Support\Facades\Log::info('Active Grades sent to Student Index:', ['grades' => $activeGrades]);
+        // Calculate Class Breakdown if a Grade is selected (but not a Class)
+        $classBreakdown = [];
+        if ($request->filled('grade') && !$request->filled('class')) {
+            $classBreakdown = Student::where('status', 'Active')
+                ->where('grade', $request->grade)
+                ->selectRaw('class, count(*) as count')
+                ->groupBy('class')
+                ->orderBy('class')
+                ->pluck('count', 'class');
+        }
 
         return Inertia::render('Students/Index', [
             'students' => $query->latest()->paginate(10)->withQueryString(),
             'filters' => $request->only(['grade', 'class', 'status', 'search']),
             'trashedCount' => $trashedCount,
             'activeGrades' => $activeGrades,
+            'classBreakdown' => $classBreakdown,
         ]);
     }
 
