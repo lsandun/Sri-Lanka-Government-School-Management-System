@@ -356,17 +356,19 @@ const typeColor = (type) => {
                     <div class="mb-3">
                         <h4 class="text-xs font-bold text-amber-700 uppercase mb-1">Students Sheet Headers:</h4>
                         <div class="bg-white rounded-lg border border-amber-200 p-2 overflow-x-auto">
-                            <table class="text-xs">
-                                <tr class="font-bold text-amber-800">
+                            <table class="text-xs w-full whitespace-nowrap">
+                                <tr class="font-bold text-amber-800 bg-amber-50">
                                     <td class="px-2 py-1 border">Index Number</td>
                                     <td class="px-2 py-1 border">Full Name</td>
                                     <td class="px-2 py-1 border">Gender</td>
                                     <td class="px-2 py-1 border">Grade</td>
                                     <td class="px-2 py-1 border">Class</td>
                                     <td class="px-2 py-1 border">Guardian Name</td>
-                                    <td class="px-2 py-1 border">Contact</td>
+                                    <td class="px-2 py-1 border">Contact Number</td>
                                     <td class="px-2 py-1 border">Address</td>
+                                    <td class="px-2 py-1 border">Date of Birth</td>
                                     <td class="px-2 py-1 border">Admission Date</td>
+                                    <td class="px-2 py-1 border">Parent Email</td>
                                 </tr>
                                 <tr class="text-gray-500 italic">
                                     <td class="px-2 py-1 border">STU-00001</td>
@@ -377,7 +379,9 @@ const typeColor = (type) => {
                                     <td class="px-2 py-1 border">Nimal Perera</td>
                                     <td class="px-2 py-1 border">0771234567</td>
                                     <td class="px-2 py-1 border">Ampara</td>
+                                    <td class="px-2 py-1 border">2010-05-15</td>
                                     <td class="px-2 py-1 border">2020-01-15</td>
+                                    <td class="px-2 py-1 border">nimal@example.com</td>
                                 </tr>
                             </table>
                         </div>
@@ -386,9 +390,10 @@ const typeColor = (type) => {
                     <div>
                         <h4 class="text-xs font-bold text-amber-700 uppercase mb-1">Teachers Sheet Headers:</h4>
                         <div class="bg-white rounded-lg border border-amber-200 p-2 overflow-x-auto">
-                            <table class="text-xs">
-                                <tr class="font-bold text-amber-800">
+                            <table class="text-xs w-full whitespace-nowrap">
+                                <tr class="font-bold text-amber-800 bg-amber-50">
                                     <td class="px-2 py-1 border">Emp Number</td>
+                                    <td class="px-2 py-1 border">Title</td>
                                     <td class="px-2 py-1 border">Full Name</td>
                                     <td class="px-2 py-1 border">NIC</td>
                                     <td class="px-2 py-1 border">Gender</td>
@@ -399,11 +404,17 @@ const typeColor = (type) => {
                                     <td class="px-2 py-1 border">Teacher Reg No</td>
                                     <td class="px-2 py-1 border">Salary Increment Date</td>
                                     <td class="px-2 py-1 border">Subjects</td>
+                                    <td class="px-2 py-1 border">Date of Birth</td>
+                                    <td class="px-2 py-1 border">Address</td>
+                                    <td class="px-2 py-1 border">Email</td>
+                                    <td class="px-2 py-1 border">Appointment Date</td>
+                                    <td class="px-2 py-1 border">Date Joined School</td>
                                 </tr>
                                 <tr class="text-gray-500 italic">
                                     <td class="px-2 py-1 border">E12345</td>
-                                    <td class="px-2 py-1 border">Mr. A. Perera</td>
-                                    <td class="px-2 py-1 border">901234567V</td>
+                                    <td class="px-2 py-1 border">Mr</td>
+                                    <td class="px-2 py-1 border">A. Perera</td>
+                                    <td class="px-2 py-1 border">851234567V</td>
                                     <td class="px-2 py-1 border">Male</td>
                                     <td class="px-2 py-1 border">0771234567</td>
                                     <td class="px-2 py-1 border">Teacher</td>
@@ -411,7 +422,12 @@ const typeColor = (type) => {
                                     <td class="px-2 py-1 border">EPF001</td>
                                     <td class="px-2 py-1 border">REG001</td>
                                     <td class="px-2 py-1 border">2025-01-01</td>
-                                    <td class="px-2 py-1 border">Mathematics, Science</td>
+                                    <td class="px-2 py-1 border">Maths, Science</td>
+                                    <td class="px-2 py-1 border">1985-05-10</td>
+                                    <td class="px-2 py-1 border">Col 07</td>
+                                    <td class="px-2 py-1 border">a@b.com</td>
+                                    <td class="px-2 py-1 border">2010-01-01</td>
+                                    <td class="px-2 py-1 border">2015-01-01</td>
                                 </tr>
                             </table>
                         </div>
