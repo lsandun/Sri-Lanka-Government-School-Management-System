@@ -73,7 +73,7 @@ const showPrintModal = ref(false);
 const reportType = ref('list');
 const availableColumns = [
     { id: 'emp_number', label: 'Emp Number (Official)', checked: true },
-    { id: 'teacher_reg_no', label: 'Teacher Reg No', checked: true },
+    // { id: 'teacher_reg_no', label: 'Teacher Reg No', checked: false }, // Removed as per request
     { id: 'full_name', label: 'Full Name', checked: true },
     { id: 'nic', label: 'NIC', checked: false },
     { id: 'designation', label: 'Designation', checked: true },
@@ -196,12 +196,19 @@ const clearAllColumns = () => { selectedColumns.value = ['full_name']; };
                                     </div>
                                 </td>
                                 <td class="px-6 py-5 whitespace-nowrap">
-                                    <div class="text-sm text-gray-900 font-medium">{{ teacher.teacher_reg_no || '-' }}</div>
-                                    <div v-if="teacher.emp_number" class="text-xs text-gray-500">Emp: {{ teacher.emp_number }}</div>
-                                    <div class="text-xs text-gray-500">Joined {{ new Date(teacher.appointment_date).toLocaleDateString() }}</div>
+                                    <div v-if="teacher.emp_number" class="text-sm font-bold text-gray-700 bg-gray-100 px-2 py-0.5 rounded-md inline-block mb-1">Emp: {{ teacher.emp_number }}</div>
+                                    <div v-else class="text-sm text-gray-400 italic">No Emp No</div>
+                                    
+                                    <div class="flex items-center text-xs text-gray-500 mt-1">
+                                        <svg class="w-3.5 h-3.5 mr-1 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                                        Joined {{ new Date(teacher.appointment_date).toLocaleDateString() }}
+                                    </div>
                                 </td>
                                 <td class="px-6 py-5 whitespace-nowrap">
-                                    <span class="px-3 py-1 inline-flex text-xs leading-5 font-bold rounded-full border shadow-sm" :class="getDesignationBadgeClass(teacher.designation)">{{ teacher.designation }}</span>
+                                    <div class="flex flex-col items-start gap-1">
+                                        <span class="px-3 py-1 inline-flex text-xs leading-5 font-bold rounded-full border shadow-sm" :class="getDesignationBadgeClass(teacher.designation)">{{ teacher.designation }}</span>
+                                        <span v-if="teacher.service_grade" class="text-[10px] font-bold text-gray-500 uppercase tracking-wide border border-gray-200 px-1.5 rounded bg-gray-50">{{ teacher.service_grade }}</span>
+                                    </div>
                                     <div v-if="teacher.subjects && teacher.subjects.length" class="mt-2 flex flex-wrap gap-1">
                                         <span v-for="sub in teacher.subjects.slice(0, 3)" :key="sub.id" class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium text-green-700 border border-green-100" :style="{ backgroundColor: sub.color || '#ecfdf5' }">{{ sub.name }}</span>
                                         <span v-if="teacher.subjects.length > 3" class="text-[10px] text-gray-400 font-medium self-center">+{{ teacher.subjects.length - 3 }} more</span>
@@ -212,7 +219,7 @@ const clearAllColumns = () => { selectedColumns.value = ['full_name']; };
                                         <svg class="w-3.5 h-3.5 mr-1.5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"></path></svg>
                                         {{ teacher.phone }}
                                     </div>
-                                    <div v-if="teacher.email" class="text-xs text-gray-500 mt-1 ml-5">{{ teacher.email }}</div>
+                                    <div v-if="teacher.email" class="text-xs text-gray-500 mt-1 ml-5 truncate max-w-[150px]" :title="teacher.email">{{ teacher.email }}</div>
                                 </td>
                                 <td v-if="isTrashed" class="px-6 py-5 whitespace-nowrap">
                                     <p class="text-xs text-gray-600">{{ new Date(teacher.deleted_at).toLocaleDateString() }}</p>

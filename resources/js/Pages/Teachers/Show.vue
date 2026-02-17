@@ -23,6 +23,18 @@ const props = defineProps({
 const isAdmin = computed(() => usePage().props.auth?.user?.role === 'admin');
 const t = computed(() => props.teacher);
 
+const age = computed(() => {
+    if (!t.value.dob) return '-';
+    const birthDate = new Date(t.value.dob);
+    const today = new Date();
+    let age = today.getFullYear() - birthDate.getFullYear();
+    const m = today.getMonth() - birthDate.getMonth();
+    if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
+        age--;
+    }
+    return age;
+});
+
 // Unavailability state
 const blockedMap = ref({});
 const saving = ref(false);
@@ -234,7 +246,8 @@ const getTimetableCell = (dayId, periodId) => {
                             <p class="text-green-100 mt-1">{{ t.designation }} | {{ t.service_grade }}</p>
                             <div class="flex items-center gap-3 mt-2">
                                 <span class="px-3 py-1 rounded-full text-xs font-bold" :class="t.status === 'Active' ? 'bg-green-400/30 text-green-100' : 'bg-red-400/30 text-red-100'">{{ t.status }}</span>
-                                <span class="px-3 py-1 bg-white/20 rounded-full text-xs font-bold">REG: {{ t.teacher_reg_no || '-' }}</span>
+                                <span class="px-3 py-1 bg-white/20 rounded-full text-xs font-bold">EMP: {{ t.emp_number || '-' }}</span>
+                                <span class="px-3 py-1 bg-white/20 rounded-full text-xs font-bold">AGE: {{ age }}</span>
                             </div>
                         </div>
                     </div>
@@ -260,15 +273,17 @@ const getTimetableCell = (dayId, periodId) => {
                             <h3 class="font-bold text-gray-800 text-sm uppercase tracking-wide border-b pb-2">Service Details</h3>
                             <div class="space-y-3">
                                 <div><span class="text-xs font-bold text-gray-400 uppercase">EPF No</span><p class="text-sm font-medium">{{ t.epf_no || '-' }}</p></div>
-                                <div><span class="text-xs font-bold text-gray-400 uppercase">Teacher Reg No</span><p class="text-sm font-medium">{{ t.teacher_reg_no || '-' }}</p></div>
+                                <!-- Teacher Reg No removed as per request -->
                                 <div><span class="text-xs font-bold text-gray-400 uppercase">Salary Increment Date</span><p class="text-sm font-medium">{{ t.salary_increment_date || '-' }}</p></div>
                                 <div><span class="text-xs font-bold text-gray-400 uppercase">Appointment Date</span><p class="text-sm font-medium">{{ t.appointment_date || '-' }}</p></div>
                                 <div><span class="text-xs font-bold text-gray-400 uppercase">Joined School</span><p class="text-sm font-medium">{{ t.date_joined_school || '-' }}</p></div>
                                 <div>
                                     <span class="text-xs font-bold text-gray-400 uppercase">Subjects</span>
                                     <div class="flex flex-wrap gap-1 mt-1">
-                                        <span v-for="sub in (t.subject || [])" :key="sub" class="px-2 py-0.5 bg-green-50 text-green-700 rounded text-xs font-bold border border-green-200">{{ sub }}</span>
-                                        <span v-if="!t.subject?.length" class="text-sm text-gray-400">-</span>
+                                        <span v-for="sub in (t.subjects || t.subject || [])" :key="sub.id || sub" class="px-2 py-0.5 bg-green-50 text-green-700 rounded text-xs font-bold border border-green-200">
+                                            {{ sub.name || sub }}
+                                        </span>
+                                        <span v-if="!t.subjects?.length && !t.subject?.length" class="text-sm text-gray-400">-</span>
                                     </div>
                                 </div>
                             </div>
