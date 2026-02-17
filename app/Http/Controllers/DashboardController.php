@@ -26,7 +26,27 @@ class DashboardController extends Controller
             ->whereIn('grade', $activeGrades)
             ->count();
         $totalTeachers = Teacher::where('status', 'Active')->count();
-        $totalClasses = SchoolClass::count();
+        // Count distinct active classes based on student enrollment
+        // This calculates the number of unique Grade-Class combinations (e.g., 6-A, 6-B, 7-A)
+        // that have at least one Active student.
+        $totalClasses = Student::where('status', 'Active')
+            ->whereIn('grade', $activeGrades)
+            ->whereNotNull('class')
+            ->where('class', '!=', '')
+            ->distinct()
+            ->count('grade', 'class'); // Eloquent doesn't support multi-column distinct count directly this way in all drivers?
+        // Actually, distinct()->count() typically counts rows.
+        // Let's use a more robust way:
+        // Count distinct active classes based on student enrollment
+        // We use get(['grade', 'class']) -> count() to be compatible with both MySQL and SQLite
+        // (SQLite doesn't support CONCAT function by default, and pipe || syntax varies)
+        $totalClasses = Student::where('status', 'Active')
+            ->whereIn('grade', $activeGrades)
+            ->whereNotNull('class')
+            ->where('class', '!=', '')
+            ->distinct()
+            ->get(['grade', 'class'])
+            ->count();
         $totalGrades = count($activeGrades); // Count of active grades, not all grades
 
         // Students by grade - only show active grades
