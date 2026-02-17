@@ -102,6 +102,19 @@ const generatePdf = () => {
     showPrintModal.value = false;
 };
 
+const getContrastColor = (hex) => {
+    if (!hex) return '#1f2937'; // Default gray-800
+    // Remove hash
+    hex = hex.replace('#', '');
+    // Parse
+    const r = parseInt(hex.substr(0, 2), 16);
+    const g = parseInt(hex.substr(2, 2), 16);
+    const b = parseInt(hex.substr(4, 2), 16);
+    // YIQ equation
+    const yiq = ((r * 299) + (g * 587) + (b * 114)) / 1000;
+    return (yiq >= 128) ? '#1f2937' : '#ffffff'; // Gray-800 or White
+};
+
 const selectAllColumns = () => { selectedColumns.value = availableColumns.map(c => c.id); };
 const clearAllColumns = () => { selectedColumns.value = ['full_name']; };
 </script>
@@ -143,9 +156,9 @@ const clearAllColumns = () => { selectedColumns.value = ['full_name']; };
                         </div>
                     </div>
 
-                    <button v-if="!isTrashed" @click="showPrintModal = true" class="inline-flex items-center px-4 py-2.5 bg-red-600 border border-transparent rounded-xl font-bold text-sm text-white uppercase tracking-wide hover:bg-red-700 shadow-lg transition-all">
-                        <svg class="w-5 h-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
-                        Print PDF
+                    <button v-if="!isTrashed" @click="showPrintModal = true" class="inline-flex items-center px-4 py-2.5 bg-white border border-gray-300 rounded-xl font-bold text-sm text-gray-700 uppercase tracking-wide hover:bg-gray-50 shadow-sm transition-all">
+                        <svg class="w-5 h-5 mr-2 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" /></svg>
+                        Print
                     </button>
 
                     <Link v-if="isAdmin && !isTrashed" :href="route('teachers.create')" class="inline-flex items-center px-5 py-2.5 bg-[#2c5f2d] border border-transparent rounded-xl font-bold text-sm text-white uppercase tracking-wide hover:bg-[#1e4420] shadow-lg hover:shadow-xl transition-all duration-200 transform hover:-translate-y-0.5">
@@ -164,62 +177,68 @@ const clearAllColumns = () => { selectedColumns.value = ['full_name']; };
                 </div>
             </div>
 
-            <div class="bg-white overflow-hidden shadow-xl sm:rounded-2xl border border-gray-100">
+            <div class="bg-white overflow-hidden shadow-sm sm:rounded-2xl border border-gray-100">
                 <div class="overflow-x-auto">
                     <table class="min-w-full divide-y divide-gray-100">
-                        <thead class="bg-gray-50/80 backdrop-blur-sm">
+                        <thead class="bg-gray-50/50">
                             <tr>
-                                <th scope="col" class="px-8 py-5 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Profile</th>
-                                <th scope="col" class="px-6 py-5 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Employee Info</th>
-                                <th scope="col" class="px-6 py-5 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Designation</th>
-                                <th v-if="!isTrashed" scope="col" class="px-6 py-5 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Contact</th>
-                                <th v-if="isTrashed" scope="col" class="px-6 py-5 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Deleted</th>
-                                <th scope="col" class="px-6 py-5 text-right text-xs font-bold text-gray-500 uppercase tracking-wider">Actions</th>
+                                <th scope="col" class="px-6 py-4 text-left text-xs font-bold text-gray-400 uppercase tracking-wider">Teacher Profile</th>
+                                <th scope="col" class="px-6 py-4 text-left text-xs font-bold text-gray-400 uppercase tracking-wider">Employment Details</th>
+                                <th scope="col" class="px-6 py-4 text-left text-xs font-bold text-gray-400 uppercase tracking-wider">Designation / Subjects</th>
+                                <th v-if="!isTrashed" scope="col" class="px-6 py-4 text-left text-xs font-bold text-gray-400 uppercase tracking-wider">Contact Info</th>
+                                <th v-if="isTrashed" scope="col" class="px-6 py-4 text-left text-xs font-bold text-gray-400 uppercase tracking-wider">Deleted At</th>
+                                <th scope="col" class="px-6 py-4 text-right text-xs font-bold text-gray-400 uppercase tracking-wider">Actions</th>
                             </tr>
                         </thead>
-                        <tbody class="bg-white divide-y divide-gray-100">
+                        <tbody class="bg-white divide-y divide-gray-50">
                             <tr v-for="teacher in teachers.data" :key="teacher.id" class="group hover:bg-gray-50/80 transition-all duration-200" :class="{ 'opacity-70': isTrashed }">
-                                <td class="px-8 py-5 whitespace-nowrap">
-                                    <div class="flex items-center">
-                                        <div class="flex-shrink-0 h-14 w-14 relative">
-                                            <img v-if="teacher.photo_path" :src="teacher.photo_path.startsWith('storage') ? '/' + teacher.photo_path : '/storage/' + teacher.photo_path" class="h-14 w-14 rounded-full object-cover border-2 border-white shadow-md group-hover:scale-105 transition-transform duration-300" alt="" />
-                                            <div v-else class="h-14 w-14 rounded-full bg-gradient-to-br from-[#2c5f2d] to-green-600 flex items-center justify-center text-white font-bold border-2 border-white shadow-md text-xl group-hover:scale-105 transition-transform duration-300">
+                                <td class="px-6 py-5 whitespace-nowrap">
+                                    <div class="flex items-center cursor-pointer" @click="!isTrashed && router.visit(route('teachers.show', teacher.id))">
+                                        <div class="flex-shrink-0 h-12 w-12 relative">
+                                            <img v-if="teacher.photo_path" :src="teacher.photo_path.startsWith('storage') ? '/' + teacher.photo_path : '/storage/' + teacher.photo_path" class="h-12 w-12 rounded-full object-cover border-2 border-white shadow-sm group-hover:scale-105 transition-transform duration-300" alt="" />
+                                            <div v-else class="h-12 w-12 rounded-full bg-gradient-to-br from-green-600 to-green-700 flex items-center justify-center text-white font-bold border-2 border-white shadow-sm text-lg group-hover:scale-105 transition-transform duration-300">
                                                 {{ teacher.full_name.charAt(0) }}
                                             </div>
-                                            <div v-if="!isTrashed" class="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-white bg-green-500"></div>
+                                            <div v-if="!isTrashed" class="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white bg-green-500"></div>
                                         </div>
                                         <div class="ml-4">
-                                            <Link v-if="!isTrashed" :href="route('teachers.show', teacher.id)" class="text-sm font-bold text-gray-900 hover:text-[#2c5f2d] transition-colors">{{ teacher.full_name }}</Link>
-                                            <span v-else class="text-sm font-bold text-gray-700">{{ teacher.full_name }}</span>
-                                            <div class="text-xs text-gray-400 font-mono mt-0.5">{{ teacher.nic }}</div>
+                                            <div class="font-bold text-gray-900 group-hover:text-[#2c5f2d] transition-colors">{{ teacher.full_name }}</div>
+                                            <div class="text-xs text-gray-500 font-mono mt-0.5">{{ teacher.nic }}</div>
                                         </div>
                                     </div>
                                 </td>
                                 <td class="px-6 py-5 whitespace-nowrap">
-                                    <div v-if="teacher.emp_number" class="text-sm font-bold text-gray-700 bg-gray-100 px-2 py-0.5 rounded-md inline-block mb-1">Emp: {{ teacher.emp_number }}</div>
+                                    <div v-if="teacher.emp_number" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 mb-1">
+                                        EMP: {{ teacher.emp_number }}
+                                    </div>
                                     <div v-else class="text-sm text-gray-400 italic">No Emp No</div>
                                     
-                                    <div class="flex items-center text-xs text-gray-500 mt-1">
-                                        <svg class="w-3.5 h-3.5 mr-1 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
-                                        Joined {{ new Date(teacher.appointment_date).toLocaleDateString() }}
+                                    <div class="flex items-center text-xs text-gray-500 mt-1.5" title="Date Joined">
+                                        <svg class="w-3.5 h-3.5 mr-1.5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                                        {{ new Date(teacher.appointment_date).toLocaleDateString() }}
                                     </div>
                                 </td>
                                 <td class="px-6 py-5 whitespace-nowrap">
-                                    <div class="flex flex-col items-start gap-1">
-                                        <span class="px-3 py-1 inline-flex text-xs leading-5 font-bold rounded-full border shadow-sm" :class="getDesignationBadgeClass(teacher.designation)">{{ teacher.designation }}</span>
-                                        <span v-if="teacher.service_grade" class="text-[10px] font-bold text-gray-500 uppercase tracking-wide border border-gray-200 px-1.5 rounded bg-gray-50">{{ teacher.service_grade }}</span>
-                                    </div>
-                                    <div v-if="teacher.subjects && teacher.subjects.length" class="mt-2 flex flex-wrap gap-1">
-                                        <span v-for="sub in teacher.subjects.slice(0, 3)" :key="sub.id" class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium text-green-700 border border-green-100" :style="{ backgroundColor: sub.color || '#ecfdf5' }">{{ sub.name }}</span>
-                                        <span v-if="teacher.subjects.length > 3" class="text-[10px] text-gray-400 font-medium self-center">+{{ teacher.subjects.length - 3 }} more</span>
+                                    <div class="flex flex-col items-start gap-1.5">
+                                        <div class="flex items-center gap-2">
+                                            <span class="px-2.5 py-0.5 inline-flex text-xs leading-5 font-bold rounded-md border" :class="getDesignationBadgeClass(teacher.designation)">{{ teacher.designation }}</span>
+                                            <span v-if="teacher.service_grade" class="text-[10px] font-bold text-gray-500 uppercase tracking-wide border border-gray-200 px-1.5 py-0.5 rounded bg-gray-50">{{ teacher.service_grade }}</span>
+                                        </div>
+                                        <div v-if="teacher.subjects && teacher.subjects.length" class="flex flex-wrap gap-1">
+                                            <span v-for="sub in teacher.subjects.slice(0, 3)" :key="sub.id" class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold border transition-colors" 
+                                                :style="{ backgroundColor: sub.color || '#ecfdf5', borderColor: sub.color ? sub.color : '#d1fae5', color: getContrastColor(sub.color || '#ecfdf5') }">
+                                                {{ sub.name }}
+                                            </span>
+                                            <span v-if="teacher.subjects.length > 3" class="text-[10px] text-gray-400 font-medium self-center ml-1">+{{ teacher.subjects.length - 3 }}</span>
+                                        </div>
                                     </div>
                                 </td>
                                 <td v-if="!isTrashed" class="px-6 py-5 whitespace-nowrap">
-                                    <div class="text-sm text-gray-900 flex items-center">
-                                        <svg class="w-3.5 h-3.5 mr-1.5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"></path></svg>
+                                    <div class="text-sm text-gray-900 flex items-center group-hover:text-gray-700 transition-colors">
+                                        <svg class="w-3.5 h-3.5 mr-2 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"></path></svg>
                                         {{ teacher.phone }}
                                     </div>
-                                    <div v-if="teacher.email" class="text-xs text-gray-500 mt-1 ml-5 truncate max-w-[150px]" :title="teacher.email">{{ teacher.email }}</div>
+                                    <div v-if="teacher.email" class="text-xs text-gray-500 mt-1.5 ml-5 truncate max-w-[160px] opacity-70 hover:opacity-100 transition-opacity" :title="teacher.email">{{ teacher.email }}</div>
                                 </td>
                                 <td v-if="isTrashed" class="px-6 py-5 whitespace-nowrap">
                                     <p class="text-xs text-gray-600">{{ new Date(teacher.deleted_at).toLocaleDateString() }}</p>
