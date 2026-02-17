@@ -160,10 +160,10 @@ class GoogleSheetController extends Controller
             $filename = 'students_export_' . date('Y-m-d') . '.csv';
         } else {
             $teachers = Teacher::with('subjects')->orderBy('full_name')->get();
-            $headers = ['Emp Number', 'Title', 'Full Name', 'NIC', 'Gender', 'Phone', 'Designation', 'Service Grade', 'EPF No', 'Teacher Reg No', 'Salary Increment Date', 'Subjects', 'Date of Birth', 'Address', 'Email', 'Appointment Date', 'Date Joined School', 'Status'];
+            $headers = ['Emp Number', 'Title', 'Full Name', 'NIC', 'Gender', 'Phone', 'Designation', 'Service Grade', 'EPF No', 'Salary Increment Date', 'Subjects', 'Date of Birth', 'Address', 'Email', 'Appointment Date', 'Date Joined School', 'Status'];
             $rows = $teachers->map(fn($t) => [
                 $t->emp_number, $t->title, $t->full_name, $t->nic, $t->gender, $t->phone,
-                $t->designation, $t->service_grade, $t->epf_no, $t->teacher_reg_no, $t->salary_increment_date,
+                $t->designation, $t->service_grade, $t->epf_no, $t->salary_increment_date,
                 $t->subjects->pluck('name')->implode(', '),
                 $t->dob, $t->address, $t->email, $t->appointment_date, $t->date_joined_school,
                 $t->status,
@@ -189,13 +189,13 @@ class GoogleSheetController extends Controller
             ];
             $filename = 'student_template.csv';
         } else {
-            $headers = ['Emp Number', 'Title', 'Full Name', 'NIC', 'Gender', 'Phone', 'Designation', 'Service Grade', 'EPF No', 'Teacher Reg No', 'Salary Increment Date', 'Subjects', 'Date of Birth', 'Address', 'Email', 'Appointment Date', 'Date Joined School'];
+            $headers = ['Emp Number', 'Title', 'Full Name', 'NIC', 'Gender', 'Phone', 'Designation', 'Service Grade', 'EPF No', 'Salary Increment Date', 'Subjects', 'Date of Birth', 'Address', 'Email', 'Appointment Date', 'Date Joined School'];
             $sampleRows = [
-                ['E12345', 'Mr', 'Anura Perera', '851234567V', 'Male', '0771234567', 'Teacher', 'Class 2-I', 'EPF001', 'REG001', '2025-01-01', 'Mathematics, Combined Mathematics', '1985-05-10', 'Padiyathalawa', 'anura@school.local', '2010-01-01', '2015-05-20'],
-                ['E12346', 'Mrs', 'Kumari Silva', '882345678V', 'Female', '0769876543', 'Teacher', 'Class 2-II', 'EPF002', 'REG002', '2024-05-15', 'Mathematics, Science', '1988-11-20', 'Ampara', 'kumari@school.local', '2012-03-15', '2018-01-01'],
-                ['E12347', 'Ms', 'Fathima Azwer', '901234567V', 'Female', '0712345678', 'Teacher', 'Class 2-II', 'EPF003', 'REG003', '2023-10-10', 'English Language, General English', '1990-08-05', 'Uhana', '', '2015-09-01', '2019-02-15'],
-                ['E12348', 'Mr', 'Kasun Dias', '881122334V', 'Male', '0751122334', 'Teacher', 'Class 3-I', 'EPF004', 'REG004', '2026-02-01', 'Art, Dancing', '1988-04-12', 'Dehiattakandiya', '', '2016-01-20', '2020-01-01'],
-                ['E12349', 'Mrs', 'Ranjani Kumari', '791234567V', 'Female', '0789988776', 'Teacher', 'Class 2-II', 'EPF005', 'REG005', '2025-11-20', 'History, Civic Education', '1979-12-30', 'Maha Oya', '', '2005-05-15', '2010-06-01'],
+                ['E12345', 'Mr', 'Anura Perera', '851234567V', 'Male', '0771234567', 'Teacher', 'Class 2-I', 'EPF001', '2025-01-01', 'Mathematics, Combined Mathematics', '1985-05-10', 'Padiyathalawa', 'anura@school.local', '2010-01-01', '2015-05-20'],
+                ['E12346', 'Mrs', 'Kumari Silva', '882345678V', 'Female', '0769876543', 'Teacher', 'Class 2-II', 'EPF002', '2024-05-15', 'Mathematics, Science', '1988-11-20', 'Ampara', 'kumari@school.local', '2012-03-15', '2018-01-01'],
+                ['E12347', 'Ms', 'Fathima Azwer', '901234567V', 'Female', '0712345678', 'Teacher', 'Class 2-II', 'EPF003', '2023-10-10', 'English Language, General English', '1990-08-05', 'Uhana', '', '2015-09-01', '2019-02-15'],
+                ['E12348', 'Mr', 'Kasun Dias', '881122334V', 'Male', '0751122334', 'Teacher', 'Class 3-I', 'EPF004', '2026-02-01', 'Art, Dancing', '1988-04-12', 'Dehiattakandiya', '', '2016-01-20', '2020-01-01'],
+                ['E12349', 'Mrs', 'Ranjani Kumari', '791234567V', 'Female', '0789988776', 'Teacher', 'Class 2-II', 'EPF005', '2025-11-20', 'History, Civic Education', '1979-12-30', 'Maha Oya', '', '2005-05-15', '2010-06-01'],
             ];
             $filename = 'teacher_template.csv';
         }
@@ -364,7 +364,6 @@ class GoogleSheetController extends Controller
                     'designation' => trim($data[$mapping['designation'] ?? 'Designation'] ?? ''),
                     'service_grade' => trim($data[$mapping['service_grade'] ?? 'Service Grade'] ?? ''),
                     'epf_no' => trim($data[$mapping['epf_no'] ?? 'EPF No'] ?? ''),
-                    'teacher_reg_no' => trim($data[$mapping['teacher_reg_no'] ?? 'Teacher Reg No'] ?? ''),
                     'salary_increment_date' => $this->parseDate($data[$mapping['salary_increment_date'] ?? 'Salary Increment Date'] ?? null),
                     'gender' => trim($data[$mapping['gender'] ?? 'Gender'] ?? ''),
                     'title' => trim($data[$mapping['title'] ?? 'Title'] ?? ''),
@@ -464,7 +463,6 @@ class GoogleSheetController extends Controller
             'designation' => ['designation', 'position'],
             'service_grade' => ['grade', 'service grade'],
             'epf_no' => ['epf', 'epf no', 'epf number'],
-            'teacher_reg_no' => ['teacher reg no', 'reg no', 'registration number', 'guru liyapadinchi ankaya'],
             'salary_increment_date' => ['salary increment date', 'increment date', 'salary date'],
             'gender' => ['gender', 'sex'],
             'subjects' => ['subjects', 'subject', 'teaching subjects'],

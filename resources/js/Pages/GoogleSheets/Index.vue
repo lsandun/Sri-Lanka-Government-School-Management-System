@@ -135,7 +135,6 @@ const teacherFormFields = [
     { name: 'Designation', sinhala: 'තනතුර', type: 'Dropdown', required: true, options: ['Teacher', 'Principal', 'Vice Principal', 'Sectional Head', 'Lab Technician'], description: 'Current designation', sinhalaDesc: 'දැනට දරන තනතුර තෝරන්න' },
     { name: 'Service Grade', sinhala: 'සේවා ශ්‍රේණිය', type: 'Dropdown', required: true, options: ['Class 2-I', 'Class 2-II', 'Class 3-I', 'Class 3-II', 'Class 3-III', 'Unclassified'], description: 'Current service grade/class', sinhalaDesc: 'දැනට සිටින සේවා ශ්‍රේණිය තෝරන්න' },
     { name: 'EPF No', sinhala: 'අර්ථ සාධක අරමුදල් අංකය', type: 'Short answer', required: false, description: 'Employees Provident Fund number', sinhalaDesc: 'අර්ථ සාධක අරමුදල් (EPF) අංකය' },
-    { name: 'Teacher Reg No', sinhala: 'ගුරු ලියාපදිංචි අංකය', type: 'Short answer', required: false, description: 'Teacher Registration Number', sinhalaDesc: 'ගුරු ලියාපදිංචි අංකය (ගුරු ලියාපදිංචි අංකය)' },
     { name: 'Salary Increment Date', sinhala: 'වැටුප් වර්ධක දිනය', type: 'Date', required: false, description: 'Next salary increment date', sinhalaDesc: 'ඊළඟ වැටුප් වර්ධක දිනය' },
     { name: 'Subjects', sinhala: 'උගන්වන විෂයයන්', type: 'Checkbox (Multiple)', required: true, options: 'FROM_SYSTEM', description: 'Subjects taught (use system subject list)', sinhalaDesc: 'උගන්වන විෂයයන් තෝරන්න (එකකට වඩා තෝරා ගත හැක)' },
     { name: 'Date of Birth', sinhala: 'උපන් දිනය', type: 'Date', required: false, description: 'Date of birth', sinhalaDesc: 'උපන් දිනය' },
@@ -401,7 +400,6 @@ const typeColor = (type) => {
                                     <td class="px-2 py-1 border">Designation</td>
                                     <td class="px-2 py-1 border">Service Grade</td>
                                     <td class="px-2 py-1 border">EPF No</td>
-                                    <td class="px-2 py-1 border">Teacher Reg No</td>
                                     <td class="px-2 py-1 border">Salary Increment Date</td>
                                     <td class="px-2 py-1 border">Subjects</td>
                                     <td class="px-2 py-1 border">Date of Birth</td>
@@ -420,7 +418,6 @@ const typeColor = (type) => {
                                     <td class="px-2 py-1 border">Teacher</td>
                                     <td class="px-2 py-1 border">Class 2-I</td>
                                     <td class="px-2 py-1 border">EPF001</td>
-                                    <td class="px-2 py-1 border">REG001</td>
                                     <td class="px-2 py-1 border">2025-01-01</td>
                                     <td class="px-2 py-1 border">Maths, Science</td>
                                     <td class="px-2 py-1 border">1985-05-10</td>
