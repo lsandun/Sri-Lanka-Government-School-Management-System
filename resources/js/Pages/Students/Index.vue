@@ -3,6 +3,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { ref, watch, computed } from 'vue';
 import { debounce } from 'lodash';
+import axios from 'axios';
 
 const isAdmin = computed(() => usePage().props.auth?.user?.role === 'admin');
 
@@ -38,25 +39,69 @@ const leaverForm = useForm({
     leaving_reason: 'Completed A/L',
 });
 
-const primaryClasses = ['A', 'B', 'C', 'D', 'E', 'F'];
-const alStreams = ['Physical Science', 'Biological Science', 'Commerce', 'Arts', 'Technology'];
+// 4. Update availableClasses to be a ref instead of computed
+const availableClasses = ref([]);
 
-const availableClasses = computed(() => {
-    // If no grade selected, show ALL possible classes/streams
-    if (!form.value.grade) {
-        return [...primaryClasses, ...alStreams];
+// 5. Function to fetch classes
+const fetchClasses = async (grade) => {
+    // If no grade selected, fetch ALL classes used in the system
+    const gradeParam = grade || 'all';
+    // Get current status from form or URL query param (since status might be updated via Link, not just form)
+    // Actually, `form.grade` is bound to the select. `status` is usually a tab/link?
+    // Let's check props.filters.status as well, as form.status might not be reacting if it's not v-model'd.
+    // In Index.vue, status seems to be a filter/tab. Let's rely on props.filters or URL.
+    // But `form` is used for filtering. Let's see how status is handled.
+    // "Current Students", "Past Pupils", "Trash" are usually links that reload the page with ?status=...
+    // If they reload the page, `onMounted` will handle it.
+    // If they uses `router.get` (Inertia), the component might not unmount.
+    // Let's use `usePage().props.filters.status` or similar if available, or just `form.status`.
+    // Wait, the status tabs usually push a new history state.
+    // Let's look at the `watch(form)` below. It does `router.get`.
+    // So status change -> router.get -> new props -> re-render?
+    // If re-render, `onMounted` triggers? No, if component is reused.
+    // But `setup` runs again? No.
+    // We need to watch `props.filters.status`?
+    // Let's check `props` definition.
+    // `const props = defineProps({ ..., filters: Object })`.
+    // So `props.filters.status` is the source of truth for the current view.
+    
+    // Let's use the prop value, falling back to 'Active'
+    const statusParam = props.filters?.status || 'Active';
+
+    console.log(`Fetching classes for Grade: ${gradeParam}, Status: ${statusParam}`);
+
+    try {
+        const response = await axios.get(route('students.classes', {
+            grade: gradeParam,
+            status: statusParam
+        }));
+        console.log("Classes fetched:", response.data);
+        availableClasses.value = response.data;
+    } catch (error) {
+        console.error("Failed to fetch classes", error);
+        availableClasses.value = [];
     }
-    
-    const gradeNum = parseInt(form.value.grade);
-    
-    // Advanced Level Grades (12-13)
-    if (gradeNum >= 12) return alStreams;
-    
-    // Ordinary Level / Primary Grades (1-11)
-    return primaryClasses;
+};
+
+// 6. Watch for changes in Grade (form) or Status (props)
+// We need to watch props.filters because status changes come from navigation, not just form input.
+watch(() => [form.value.grade, props.filters?.status], ([newGrade, newStatus], [oldGrade, oldStatus]) => {
+    // If Grade changed, reset the Class selection to avoid invalid filters
+    if (newGrade !== oldGrade) {
+        form.value.class = '';
+    }
+    fetchClasses(newGrade);
+});
+
+// 7. Initial fetch on mount
+import { onMounted } from 'vue';
+onMounted(() => {
+    fetchClasses(form.value.grade);
 });
 
 watch(form, (val) => {
+    // If Only Grade changed, we already handle it in the specific watcher above.
+    // This watcher handles the actual navigation/filtering.
     router.get(route('students.index'), { ...val, search: search.value }, {
         preserveState: true,
         preserveScroll: true,

@@ -78,6 +78,9 @@ Route::middleware(['auth'])->group(function () {
         Route::delete('/students/force/{id}', [StudentController::class, 'forceDestroy'])->name('students.force-destroy');
     });
 
+    // Public API for fetching classes (used in filters)
+    Route::get('/students/classes/{grade}', [StudentController::class, 'getClasses'])->name('students.classes');
+
     Route::get('/students/{student}', [StudentController::class, 'show'])->name('students.show');
 
     // ============ TEACHERS ============

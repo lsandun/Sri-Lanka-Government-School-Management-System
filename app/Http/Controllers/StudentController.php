@@ -15,6 +15,7 @@ class StudentController extends Controller
         // 1. Fetch active grades from settings FIRST
         $settings = \App\Models\SystemSetting::where('key', 'active_grades')->first();
         $activeGrades = $settings ? array_values((array)$settings->value) : range(1, 13);
+        sort($activeGrades, SORT_NUMERIC); // Ensure grades are sorted numerically (1, 2, ... 13)
         \Illuminate\Support\Facades\Log::info('Active Grades sent to Student Index:', ['grades' => $activeGrades]);
 
         $status = $request->input('status', 'Active');
@@ -270,5 +271,35 @@ class StudentController extends Controller
         }
         $student->forceDelete();
         return redirect()->route('students.index', ['status' => 'trashed'])->with('success', 'Student permanently deleted.');
+    }
+
+    public function getClasses(Request $request, $gradeName)
+    {
+        $status = $request->input('status', 'Active');
+        $studentClasses = [];
+
+        $query = Student::whereNotNull('class')
+            ->where('class', '!=', '');
+
+        // Filter by status to ensure we only show classes relevant to the current view
+        if ($status === 'trashed') {
+            $query->onlyTrashed();
+        } else {
+            $query->where('status', $status);
+        }
+
+        if ($gradeName !== 'all') {
+            $query->where('grade', $gradeName);
+        }
+
+        $studentClasses = $query->distinct()
+            ->pluck('class')
+            ->toArray();
+
+        // Sort the classes naturally
+        $uniqueClasses = array_unique($studentClasses);
+        sort($uniqueClasses, SORT_NATURAL);
+        
+        return response()->json(array_values($uniqueClasses));
     }
 }
