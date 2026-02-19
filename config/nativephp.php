@@ -7,7 +7,7 @@ return [
     | Application Version
     |--------------------------------------------------------------------------
     */
-    'version' => env('NATIVEPHP_APP_VERSION', '1.0.6'), // ⚠️ Version eka increase kala
+    'version' => '2.0.0',
 
     /*
     |--------------------------------------------------------------------------
@@ -20,7 +20,7 @@ return [
     | Application ID
     |--------------------------------------------------------------------------
     */
-    'app_id' => env('NATIVEPHP_APP_ID', 'com.school.management'),
+    'app_id' => 'com.school.manager.pro',
 
     'deeplink_scheme' => env('NATIVEPHP_DEEPLINK_SCHEME'),
 
