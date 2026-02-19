@@ -48,7 +48,10 @@ const flash = computed(() => usePage().props.flash);
             <div class="flex items-center justify-center min-h-[5rem] py-4 bg-[#1e4420]/50 border-b border-[#3a7a3b]/30 backdrop-blur-sm px-3 text-center transition-all duration-300">
                 <div class="flex flex-col items-center w-full">
                     <!-- Display Logo if mode is 'logo' and logo exists -->
-                    <img v-if="sidebarDisplayMode === 'logo' && schoolLogo" :src="schoolLogo.startsWith('/') ? schoolLogo : '/' + schoolLogo" alt="School Logo" class="h-16 w-auto object-contain mb-2 drop-shadow-md" />
+                    <template v-if="sidebarDisplayMode === 'logo' && schoolLogo">
+                        <img :src="`/local-image/${schoolLogo.replace('storage/', '')}`" class="h-14 w-auto object-contain drop-shadow-md transition-all duration-300 hover:scale-105" alt="School Logo" />
+                        <p class="text-[0.65rem] uppercase tracking-widest mt-2 font-semibold text-green-100 opacity-80">{{ schoolName }}</p>
+                    </template>
                     
                     <!-- Display Name if mode is 'name' OR if mode is 'logo' but no logo exists -->
                     <span v-if="sidebarDisplayMode === 'name' || (sidebarDisplayMode === 'logo' && !schoolLogo)" class="text-sm md:text-base font-bold tracking-wide uppercase font-sans leading-normal break-words w-full px-1 text-white/90">

@@ -392,48 +392,6 @@ class StudentController extends Controller
         return response()->json(array_values($uniqueClasses));
     }
 
-    public function exportProfilePdf(Student $student)
-    {
-        $settings = \App\Models\Setting::all()->pluck('value', 'key');
-        $schoolName = $settings['school_name'] ?? 'School Management System';
-        $schoolLogo = $settings['school_logo'] ?? null;
-        $logoPath = null;
-        if ($schoolLogo && file_exists(public_path($schoolLogo))) {
-             $logoPath = public_path($schoolLogo);
-        }
-
-        // Handle Photo Path for PDF (needs absolute path for dompdf)
-        $photoPath = null;
-        if ($student->photo_path) {
-            $cleanedPath = str_replace('storage/', '', $student->photo_path);
-            $fullPath = storage_path('app/public/' . $cleanedPath);
-            if (file_exists($fullPath)) {
-                $photoPath = $fullPath;
-            }
-        }
-
-        // Handle School Logo for PDF (needs absolute path)
-        $logoPath = null;
-        if ($schoolLogo) {
-             // schoolLogo is stored as 'storage/settings/logo.png'
-             $cleanedLogoPath = str_replace('storage/', '', $schoolLogo);
-             $fullLogoPath = storage_path('app/public/' . $cleanedLogoPath);
-             if (file_exists($fullLogoPath)) {
-                 $logoPath = $fullLogoPath;
-             }
-        }
-
-        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.student-profile', [
-            'student' => $student,
-            'schoolName' => $schoolName,
-            'schoolLogo' => $logoPath,
-            'photoPath' => $photoPath,
-            'age' => $this->calculateAge($student->dob),
-        ]);
-
-        return $pdf->download('Student_Profile_' . $student->index_number . '.pdf');
-    }
-
     private function calculateAge($dob) {
         if (!$dob) return null;
         $birth = new \DateTime($dob);
