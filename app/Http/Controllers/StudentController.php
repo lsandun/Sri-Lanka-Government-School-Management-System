@@ -149,40 +149,59 @@ class StudentController extends Controller
 
     public function exportProfilePdf(Student $student)
     {
-        $settings = \App\Models\Setting::all()->pluck('value', 'key');
-        $schoolName = $settings['school_name'] ?? 'School Management System';
-        $schoolLogo = $settings['school_logo'] ?? null;
-        $logoPath = null;
-        
-        // NativePHP Image Handling for PDF
-        if ($schoolLogo) {
-             $relativePath = str_replace('storage/', '', $schoolLogo);
-             $absolutePath = storage_path('app/public/' . $relativePath);
-             if (file_exists($absolutePath)) {
-                 $logoPath = $absolutePath;
-             } elseif (file_exists(public_path($schoolLogo))) {
-                 $logoPath = public_path($schoolLogo);
-             }
-        }
-        
-        // Student Photo handling
-        $studentPhotoPath = null;
-        if ($student->photo_path) {
-             $relativePath = str_replace('storage/', '', $student->photo_path);
-             $absolutePath = storage_path('app/public/' . $relativePath);
-             if (file_exists($absolutePath)) {
-                 $studentPhotoPath = $absolutePath;
-             }
-        }
+        try {
+            $settings = \App\Models\Setting::all()->pluck('value', 'key');
+            $schoolName = $settings['school_name'] ?? 'School Management System';
+            $schoolLogo = $settings['school_logo'] ?? null;
+            
+            $logoBase64 = null;
+            $studentPhotoBase64 = null;
+            
+            // NativePHP Image Handling for PDF - Convert to Base64
+            if ($schoolLogo) {
+                 $relativePath = str_replace('storage/', '', $schoolLogo);
+                 $absolutePath = storage_path('app/public/' . $relativePath);
+                 
+                 // Fallback for old images in public/
+                 if (!file_exists($absolutePath) && file_exists(public_path($schoolLogo))) {
+                     $absolutePath = public_path($schoolLogo);
+                 }
 
-        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.student-profile', [
-            'student' => $student,
-            'schoolName' => $schoolName,
-            'schoolLogo' => $logoPath,
-            'studentPhoto' => $studentPhotoPath
-        ]);
+                 if (file_exists($absolutePath)) {
+                     $fileContent = File::get($absolutePath);
+                     $mimeType = File::mimeType($absolutePath);
+                     $logoBase64 = base64_encode($fileContent);
+                 }
+            }
+            
+            // Student Photo handling
+            if ($student->photo_path) {
+                 $relativePath = str_replace('storage/', '', $student->photo_path);
+                 $absolutePath = storage_path('app/public/' . $relativePath);
+                 
+                 if (file_exists($absolutePath)) {
+                     $fileContent = File::get($absolutePath);
+                     $mimeType = File::mimeType($absolutePath);
+                     $studentPhotoBase64 = base64_encode($fileContent);
+                 }
+            }
+            
+            $age = $this->calculateAge($student->dob);
 
-        return $pdf->download('student-profile-' . $student->index_number . '.pdf');
+            $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.student-profile', [
+                'student' => $student,
+                'schoolName' => $schoolName,
+                'logoBase64' => $logoBase64,
+                'studentPhotoBase64' => $studentPhotoBase64,
+                'age' => $age
+            ]);
+
+            return $pdf->download('student-profile-' . $student->index_number . '.pdf');
+
+        } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('PDF Export Failed: ' . $e->getMessage());
+            return redirect()->back()->with('error', 'Failed to export PDF: ' . $e->getMessage());
+        }
     }
 
     public function show(Student $student)

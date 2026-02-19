@@ -106,8 +106,8 @@
 </head>
 <body>
     <div class="header">
-        @if($schoolLogo)
-            <img src="{{ $schoolLogo }}" class="logo" alt="School Logo">
+        @if($logoBase64)
+            <img src="data:image/png;base64,{{ $logoBase64 }}" class="logo" alt="School Logo">
         @endif
         <h1 class="school-name">{{ $schoolName }}</h1>
         <div class="report-title">Student Profile Record</div>
@@ -115,8 +115,8 @@
 
     <div class="profile-container">
         <div class="photo-section">
-            @if($photoPath)
-                <img src="{{ $photoPath }}" class="student-photo" alt="Student Photo">
+            @if($studentPhotoBase64)
+                <img src="data:image/png;base64,{{ $studentPhotoBase64 }}" class="student-photo" alt="Student Photo">
             @else
                 <div class="student-photo" style="background: #f3f3f3; padding-top: 50px; text-align: center; font-size: 40px; color: #ccc;">
                     {{ substr($student->full_name, 0, 1) }}
