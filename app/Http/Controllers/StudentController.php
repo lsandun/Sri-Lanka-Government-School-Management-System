@@ -316,12 +316,22 @@ class StudentController extends Controller
         // Handle Photo Path for PDF (needs absolute path for dompdf)
         $photoPath = null;
         if ($student->photo_path) {
-            // Using storage_path because our "fix" serves it from there, and dompdf needs local file access
             $cleanedPath = str_replace('storage/', '', $student->photo_path);
             $fullPath = storage_path('app/public/' . $cleanedPath);
             if (file_exists($fullPath)) {
                 $photoPath = $fullPath;
             }
+        }
+
+        // Handle School Logo for PDF (needs absolute path)
+        $logoPath = null;
+        if ($schoolLogo) {
+             // schoolLogo is stored as 'storage/settings/logo.png'
+             $cleanedLogoPath = str_replace('storage/', '', $schoolLogo);
+             $fullLogoPath = storage_path('app/public/' . $cleanedLogoPath);
+             if (file_exists($fullLogoPath)) {
+                 $logoPath = $fullLogoPath;
+             }
         }
 
         $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.student-profile', [

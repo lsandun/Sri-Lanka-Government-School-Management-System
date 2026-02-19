@@ -20,7 +20,7 @@ const getSetting = (key) => {
 };
 
 // State
-const logoPreview = ref(getSetting('school_logo') ? '/' + getSetting('school_logo') : null);
+const logoPreview = ref(getSetting('school_logo') ? (getSetting('school_logo').startsWith('/') ? getSetting('school_logo') : '/' + getSetting('school_logo')) : null);
 const showCropperModal = ref(false); // Using showCropperModal as requested
 const uploadedImage = ref(null);
 const cropper = ref(null); // Ref for the cropper instance

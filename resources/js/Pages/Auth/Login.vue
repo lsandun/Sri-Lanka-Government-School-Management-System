@@ -40,7 +40,16 @@ const submit = () => {
             <div class="p-8 sm:p-10">
                 <!-- Header Text -->
                 <div class="mb-8 text-center">
-                    <h1 class="text-2xl font-bold text-[#2c5f2d] mb-1 font-sans tracking-tight">AM/Rajagalathanna MV</h1>
+                    <div v-if="$page.props.app_settings?.school_logo" class="flex justify-center mb-4">
+                        <img 
+                            :src="`/${$page.props.app_settings.school_logo}`" 
+                            class="h-24 w-auto object-contain drop-shadow-md" 
+                            alt="School Logo"
+                        />
+                    </div>
+                    <h1 class="text-2xl font-bold text-[#2c5f2d] mb-1 font-sans tracking-tight">
+                        {{ $page.props.app_settings?.school_name || 'AM/Rajagalathanna MV' }}
+                    </h1>
                     <p class="text-gray-500 text-sm">School Management System - Sign In</p>
                 </div>
 
