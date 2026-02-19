@@ -29,12 +29,9 @@ const form = useForm({
 // Set initial photo preview if exists
 onMounted(() => {
     if (props.student.photo_path) {
-        photoPreview.value = props.student.photo_path.startsWith('storage') 
-            ? '/' + props.student.photo_path 
-            : '/storage/' + props.student.photo_path;
-        
-        // Handle double slash if path already had slash
-        photoPreview.value = photoPreview.value.replace('//', '/');
+        photoPreview.value = props.student.photo_path.startsWith('/') 
+            ? props.student.photo_path 
+            : '/' + props.student.photo_path;
     }
 });
 

@@ -35,7 +35,7 @@ const age = computed(() => {
                 <div class="bg-gradient-to-r from-[#2c5f2d] to-[#3a7a3b] p-6 text-white print:bg-white print:text-black print:border-b-2 print:border-gray-800">
                     <div class="flex items-center gap-6">
                         <div class="w-24 h-24 rounded-full bg-white/20 flex items-center justify-center text-3xl font-bold border-4 border-white/30 overflow-hidden print:border-gray-300">
-                            <img v-if="s.photo_path" :src="'/' + s.photo_path" class="w-full h-full object-cover" />
+                            <img v-if="s.photo_path" :src="s.photo_path.startsWith('/') ? s.photo_path : '/' + s.photo_path" class="w-full h-full object-cover" />
                             <span v-else>{{ s.full_name?.charAt(0) }}</span>
                         </div>
                         <div class="flex-1">
@@ -49,10 +49,11 @@ const age = computed(() => {
                                 <span v-if="age" class="px-3 py-1 bg-white/20 rounded-full text-xs font-bold print:bg-gray-100 print:text-gray-800">Age: {{ age }}</span>
                             </div>
                         </div>
-                        <!-- Print Button -->
-                        <button @click="window.print()" class="print:hidden p-2 bg-white/10 hover:bg-white/20 rounded-lg transition-colors" title="Print Profile">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
-                        </button>
+                        <!-- PDF Export Button -->
+                        <a :href="route('students.export-profile-pdf', s.id)" class="print:hidden flex items-center gap-2 px-4 py-2 bg-white/10 hover:bg-white/20 rounded-lg transition-colors text-white font-bold text-sm" title="Download PDF Profile">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                            Export PDF
+                        </a>
                     </div>
                 </div>
 

@@ -294,7 +294,7 @@ const daysUntilPurge = (deletedAt) => {
                         <tr v-for="student in students.data" :key="student.id" class="hover:bg-green-50/50 transition-colors duration-200 group" :class="{ 'opacity-70': isTrashed }">
                             <td class="px-8 py-4 whitespace-nowrap">
                                 <div class="flex-shrink-0 h-12 w-12">
-                                    <img v-if="student.photo_path" :src="student.photo_path.startsWith('storage') ? '/' + student.photo_path : '/storage/' + student.photo_path" class="h-10 w-10 rounded-full object-cover border border-gray-200" alt="" />
+                                    <img v-if="student.photo_path" :src="student.photo_path.startsWith('/') ? student.photo_path : '/' + student.photo_path" class="h-10 w-10 rounded-full object-cover border border-gray-200" alt="" />
                                     <div v-else class="h-12 w-12 rounded-full bg-gradient-to-br from-gray-100 to-gray-200 flex items-center justify-center text-gray-500 font-bold border-2 border-white shadow-sm text-lg">
                                         {{ student.full_name?.charAt(0) }}
                                     </div>
