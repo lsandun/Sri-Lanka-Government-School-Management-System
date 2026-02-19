@@ -51,18 +51,30 @@ class BackupController extends Controller
 
     public function download()
     {
-        // Use the configured database path (resolves to user data dir in NativePHP)
-        $dbPath = config('database.connections.sqlite.database');
+        // 1. Get the TRUE active database path from the running connection
+        // In NativePHP, this will point to %APPDATA%/.../database.sqlite
+        // config() might point to the read-only placeholder in resources
+        $activeDbPath = DB::connection()->getDatabaseName();
 
-        if (!file_exists($dbPath)) {
-            abort(404, 'Database file not found at: ' . $dbPath);
+        if (!file_exists($activeDbPath)) {
+            abort(404, 'Active database file not found at: ' . $activeDbPath);
+        }
+
+        // 2. Create a temporary copy to avoid file locking issues during download
+        $tempBackupPath = storage_path('app/temp_backup.sqlite');
+        
+        try {
+            copy($activeDbPath, $tempBackupPath);
+        } catch (\Exception $e) {
+            abort(500, 'Failed to create temporary backup file: ' . $e->getMessage());
         }
 
         $backupName = 'school_backup_' . date('Y-m-d_H-i-s') . '.sqlite';
 
-        return response()->download($dbPath, $backupName, [
+        // 3. Download the COPY and delete it afterwards
+        return response()->download($tempBackupPath, $backupName, [
             'Content-Type' => 'application/x-sqlite3',
-        ]);
+        ])->deleteFileAfterSend(true);
     }
 
     public function restore(Request $request)
@@ -77,36 +89,45 @@ class BackupController extends Controller
             return back()->withErrors(['admin_password' => 'Incorrect password. Database restore aborted.']);
         }
 
-        // Use the configured database path (resolves to user data dir in NativePHP)
-        $dbPath = config('database.connections.sqlite.database');
+        // 1. Get the TRUE active database path
+        $activeDbPath = DB::connection()->getDatabaseName();
         $uploaded = $request->file('backup_file');
 
-        // Validate it's a valid SQLite file
+        // 2. Validate it's a valid SQLite file
         $contents = file_get_contents($uploaded->getRealPath(), false, null, 0, 16);
         if (strpos($contents, 'SQLite format') === false) {
             return back()->withErrors(['backup_file' => 'Invalid SQLite database file.']);
         }
 
-        // Create a safety backup before restoring
-        $safetyBackup = $dbPath . '_pre_restore_' . date('Y-m-d_H-i-s') . '.bak';
-        // Ensure directory exists for safety backup if different (usually same dir)
+        // 3. Create a safety backup of the CURRENT active DB
+        $safetyBackup = $activeDbPath . '_pre_restore_' . date('Y-m-d_H-i-s') . '.bak';
         
         try {
-            copy($dbPath, $safetyBackup);
+            copy($activeDbPath, $safetyBackup);
         } catch (\Exception $e) {
-            // Configure path might be creating an issue if it doesn't exist, but it should.
-            // Continue if copy fails? No, better safe.
             return back()->withErrors(['backup_file' => 'Failed to create safety backup. Restore aborted.']);
         }
 
-        // Replace database
+        // 4. Overwrite the ACTIVE database file
         try {
-            copy($uploaded->getRealPath(), $dbPath);
-            // Invalidate cache/sessions if necessary, though NativePHP might handle reload
+            // We use copy() to overwrite. 
+            // Note: In some high-concurrency scenarios, you might need to close connections,
+            // but for a single-user NativePHP app, this usually works fine.
+            // If PDO locks the file, we might need to disconnect first, but NativePHP 
+            // doesn't expose an easy "restart app" command yet.
+            // Let's try direct overwrite.
+            copy($uploaded->getRealPath(), $activeDbPath);
+            
+            // Optional: You might want to purge config cache if strictly necessary, 
+            // but for SQLite data replacement, it's instant.
+            
+            // Force a new connection to ensure we see new data?
+            DB::reconnect();
+            
         } catch (\Exception $e) {
              return back()->withErrors(['backup_file' => 'Failed to restore database: ' . $e->getMessage()]);
         }
 
-        return back()->with('success', 'Database restored successfully. A safety backup was created.');
+        return back()->with('success', 'Database restored successfully. A safety backup was created at ' . basename($safetyBackup));
     }
 }
