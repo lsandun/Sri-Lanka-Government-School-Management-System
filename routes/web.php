@@ -21,6 +21,13 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
 Route::get('/', function () {
+    // Force logout if user is already authenticated but hits the login page
+    if (Auth::check()) {
+        Auth::logout();
+        request()->session()->invalidate();
+        request()->session()->regenerateToken();
+    }
+
     return Inertia::render('Auth/Login', [
         'canLogin' => Route::has('login'),
         'canRegister' => Route::has('register'),
@@ -37,6 +44,16 @@ Route::middleware('guest')->group(function () {
 
         if (Auth::attempt($credentials, $request->boolean('remember'))) {
             $request->session()->regenerate();
+
+            // Role-based redirection
+            $role = Auth::user()->role;
+            
+            if ($role === 'Principal') {
+                return redirect()->intended('/principal/dashboard');
+            } elseif ($role === 'Assistant') {
+                return redirect()->intended('/assistant/dashboard');
+            }
+
             return redirect()->intended('dashboard');
         }
 
@@ -48,7 +65,10 @@ Route::middleware('guest')->group(function () {
 
 Route::middleware(['auth'])->group(function () {
     // Dashboard
+    // Dashboard
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/principal/dashboard', [DashboardController::class, 'index'])->name('principal.dashboard');
+    Route::get('/assistant/dashboard', [DashboardController::class, 'index'])->name('assistant.dashboard');
 
     // ============ PROFILE ============
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
