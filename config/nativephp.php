@@ -7,14 +7,14 @@ return [
     | Application Version
     |--------------------------------------------------------------------------
     */
-    'version' => env('NATIVEPHP_APP_VERSION', '1.0.4'), // ⚠️ Version eka increase kala
+    'version' => env('NATIVEPHP_APP_VERSION', '1.0.5'), // ⚠️ Version eka increase kala
 
     /*
     |--------------------------------------------------------------------------
     | Application Icon (IMPORTANT FIX)
     |--------------------------------------------------------------------------
     */
-    'icon' => public_path('app-icon.ico'), // ✅ icon location
+    'icon' => public_path('icon.ico'), // ✅ icon location
     /*
     |--------------------------------------------------------------------------
     | Application ID
