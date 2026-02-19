@@ -7,7 +7,7 @@ return [
     | Application Version
     |--------------------------------------------------------------------------
     */
-    'version' => env('NATIVEPHP_APP_VERSION', '1.0.2'), // ⚠️ Version eka increase kala
+    'version' => env('NATIVEPHP_APP_VERSION', '1.0.3'), // ⚠️ Version eka increase kala
 
     /*
     |--------------------------------------------------------------------------
