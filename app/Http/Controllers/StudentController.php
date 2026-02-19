@@ -144,7 +144,21 @@ class StudentController extends Controller
 
     public function create()
     {
-        return Inertia::render('Students/Create');
+        $existingClasses = Student::whereNotNull('class')
+            ->where('class', '!=', '')
+            ->distinct()
+            ->pluck('class')
+            ->sort(SORT_NATURAL)
+            ->values();
+
+        $settings = \App\Models\SystemSetting::where('key', 'active_grades')->first();
+        $activeGrades = $settings ? array_values((array)$settings->value) : range(1, 13);
+        sort($activeGrades, SORT_NUMERIC);
+
+        return Inertia::render('Students/Create', [
+            'existingClasses' => $existingClasses,
+            'activeGrades' => $activeGrades
+        ]);
     }
 
     public function store(Request $request)
@@ -153,7 +167,7 @@ class StudentController extends Controller
             'index_number' => 'required|unique:students',
             'full_name'    => 'required|string|max:255',
             'grade'        => 'required',
-            'class'        => 'nullable',
+            'class'        => 'nullable|string|max:255', // Explicitly allow any string
             'dob'          => 'nullable|date',
             'gender'       => 'nullable',
             'address'      => 'nullable',
@@ -176,7 +190,7 @@ class StudentController extends Controller
             'index_number' => $validated['index_number'],
             'full_name'    => $validated['full_name'],
             'grade'        => $validated['grade'],
-            'class'        => $request->class,
+            'class'        => $validated['class'],
             'dob'          => $request->dob,
             'gender'       => $request->gender,
             'address'      => $request->address,
@@ -194,8 +208,21 @@ class StudentController extends Controller
 
     public function edit(Student $student)
     {
+        $existingClasses = Student::whereNotNull('class')
+            ->where('class', '!=', '')
+            ->distinct()
+            ->pluck('class')
+            ->sort(SORT_NATURAL)
+            ->values();
+
+        $settings = \App\Models\SystemSetting::where('key', 'active_grades')->first();
+        $activeGrades = $settings ? array_values((array)$settings->value) : range(1, 13);
+        sort($activeGrades, SORT_NUMERIC);
+
         return Inertia::render('Students/Edit', [
-            'student' => $student
+            'student' => $student,
+            'existingClasses' => $existingClasses,
+            'activeGrades' => $activeGrades
         ]);
     }
 

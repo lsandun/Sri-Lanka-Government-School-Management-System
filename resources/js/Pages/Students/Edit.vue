@@ -4,7 +4,14 @@ import { Head, useForm, Link } from '@inertiajs/vue3';
 import { ref, watch, computed, onMounted } from 'vue';
 
 const props = defineProps({
-    student: Object,
+    existingClasses: {
+        type: Array,
+        default: () => []
+    },
+    activeGrades: {
+        type: Array,
+        default: () => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+    }
 });
 
 const photoPreview = ref(null);
@@ -32,31 +39,6 @@ onMounted(() => {
         photoPreview.value = props.student.photo_path.startsWith('/') 
             ? props.student.photo_path 
             : '/' + props.student.photo_path;
-    }
-});
-
-// --- Smart Form Logic (Same as Create.vue) ---
-const primaryClasses = ['A', 'B', 'C', 'D', 'E', 'F'];
-const alStreams = ['Physical Science', 'Biological Science', 'Commerce', 'Arts', 'Technology'];
-
-const availableClasses = computed(() => {
-    if (!form.grade) return [];
-    const gradeNum = parseInt(form.grade);
-    
-    if (gradeNum >= 1 && gradeNum <= 11) {
-        return primaryClasses;
-    } else if (gradeNum === 12 || gradeNum === 13) {
-         return alStreams;
-    }
-    return [];
-});
-
-watch(() => form.grade, (newGrade, oldGrade) => {
-    if (newGrade !== oldGrade) {
-        // Only reset class if the user actively changes the grade, 
-        // not on initial load (although initial load won't trigger change unless different)
-        // Check if oldGrade exists to prevent clearing on mount if types differ, but mostly safe.
-        if (oldGrade) form.class = ''; 
     }
 });
 
@@ -198,20 +180,30 @@ const submit = () => {
                                         <label class="block text-sm font-semibold text-gray-700 mb-2">Grade <span class="text-red-500">*</span></label>
                                         <select v-model="form.grade" class="w-full bg-gray-50 border border-gray-200 rounded-lg p-2.5 text-sm focus:ring-[#2c5f2d] focus:border-[#2c5f2d]" required>
                                             <option value="" disabled>Select</option>
-                                            <option v-for="i in 13" :key="i" :value="i">Grade {{ i }}</option>
+                                            <option v-for="grade in activeGrades" :key="grade" :value="grade">Grade {{ grade }}</option>
                                         </select>
                                     </div>
                                     <div>
                                         <label class="block text-sm font-semibold text-gray-700 mb-2">
-                                            {{ (form.grade >= 12) ? 'Stream' : 'Class' }}
+                                            {{ (form.grade >= 12) ? 'Stream/Class' : 'Class' }}
                                         </label>
                                         
-                                        <select v-if="form.grade" v-model="form.class" class="w-full bg-gray-50 border border-gray-200 rounded-lg p-2.5 text-sm focus:ring-[#2c5f2d] focus:border-[#2c5f2d]">
-                                            <option value="" disabled>Select {{ (form.grade >= 12) ? 'Stream' : 'Class' }}</option>
-                                            <option v-for="option in availableClasses" :key="option" :value="option">
-                                                {{ option }}
-                                            </option>
-                                        </select>
+                                        <!-- Dynamic Class Input with Datalist -->
+                                        <div class="relative">
+                                            <input 
+                                                v-if="form.grade"
+                                                v-model="form.class" 
+                                                list="classOptions" 
+                                                type="text" 
+                                                class="w-full bg-gray-50 border border-gray-200 rounded-lg p-2.5 text-sm focus:ring-[#2c5f2d] focus:border-[#2c5f2d]" 
+                                                :placeholder="(form.grade >= 12) ? 'e.g. Bio Science' : 'e.g. A or 7-A'"
+                                            >
+                                            <datalist id="classOptions">
+                                                <option v-for="cls in existingClasses" :key="cls" :value="cls"></option>
+                                            </datalist>
+                                        </div>
+                                        
+                                        <!-- Placeholder if Grade not selected -->
                                         <input v-else type="text" class="w-full bg-gray-100 border border-gray-200 rounded-lg p-2.5 text-sm cursor-not-allowed" placeholder="Select Grade First" disabled>
                                     </div>
                                 </div>
