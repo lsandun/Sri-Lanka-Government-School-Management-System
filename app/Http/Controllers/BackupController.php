@@ -51,10 +51,11 @@ class BackupController extends Controller
 
     public function download()
     {
-        $dbPath = database_path('database.sqlite');
+        // Use the configured database path (resolves to user data dir in NativePHP)
+        $dbPath = config('database.connections.sqlite.database');
 
         if (!file_exists($dbPath)) {
-            abort(404, 'Database file not found.');
+            abort(404, 'Database file not found at: ' . $dbPath);
         }
 
         $backupName = 'school_backup_' . date('Y-m-d_H-i-s') . '.sqlite';
@@ -76,7 +77,8 @@ class BackupController extends Controller
             return back()->withErrors(['admin_password' => 'Incorrect password. Database restore aborted.']);
         }
 
-        $dbPath = database_path('database.sqlite');
+        // Use the configured database path (resolves to user data dir in NativePHP)
+        $dbPath = config('database.connections.sqlite.database');
         $uploaded = $request->file('backup_file');
 
         // Validate it's a valid SQLite file
@@ -86,11 +88,24 @@ class BackupController extends Controller
         }
 
         // Create a safety backup before restoring
-        $safetyBackup = database_path('database_pre_restore_' . date('Y-m-d_H-i-s') . '.sqlite');
-        copy($dbPath, $safetyBackup);
+        $safetyBackup = $dbPath . '_pre_restore_' . date('Y-m-d_H-i-s') . '.bak';
+        // Ensure directory exists for safety backup if different (usually same dir)
+        
+        try {
+            copy($dbPath, $safetyBackup);
+        } catch (\Exception $e) {
+            // Configure path might be creating an issue if it doesn't exist, but it should.
+            // Continue if copy fails? No, better safe.
+            return back()->withErrors(['backup_file' => 'Failed to create safety backup. Restore aborted.']);
+        }
 
         // Replace database
-        copy($uploaded->getRealPath(), $dbPath);
+        try {
+            copy($uploaded->getRealPath(), $dbPath);
+            // Invalidate cache/sessions if necessary, though NativePHP might handle reload
+        } catch (\Exception $e) {
+             return back()->withErrors(['backup_file' => 'Failed to restore database: ' . $e->getMessage()]);
+        }
 
         return back()->with('success', 'Database restored successfully. A safety backup was created.');
     }

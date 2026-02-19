@@ -42,7 +42,7 @@ const submit = () => {
                 <div class="mb-8 text-center">
                     <div v-if="$page.props.app_settings?.school_logo" class="flex justify-center mb-4">
                         <img 
-                            :src="`/${$page.props.app_settings.school_logo}`" 
+                            :src="`/local-image/${$page.props.app_settings.school_logo.replace('storage/', '')}`" 
                             class="h-24 w-auto object-contain drop-shadow-md" 
                             alt="School Logo"
                         />

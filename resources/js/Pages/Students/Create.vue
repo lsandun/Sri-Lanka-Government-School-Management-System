@@ -3,6 +3,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, useForm, Link } from '@inertiajs/vue3';
 import { ref, watch, computed } from 'vue';
 
+const props = defineProps({
     existingClasses: {
         type: Array,
         default: () => []
@@ -171,9 +172,8 @@ const submit = () => {
                                         </label>
                                         
                                         <!-- Dynamic Class Input with Datalist -->
-                                        <div class="relative">
+                                        <div v-if="form.grade" class="relative">
                                             <input 
-                                                v-if="form.grade"
                                                 v-model="form.class" 
                                                 list="classOptions" 
                                                 type="text" 

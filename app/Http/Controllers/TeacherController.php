@@ -156,8 +156,7 @@ class TeacherController extends Controller
 
         $path = null;
         if ($request->hasFile('photo')) {
-            $path = $request->file('photo')->store('teachers', 'public');
-            $path = 'storage/' . $path;
+            $path = $request->file('photo')->store('images/teachers', 'public');
         }
 
         // Helper to sync dynamic subjects
@@ -251,8 +250,7 @@ class TeacherController extends Controller
                     Storage::disk('public')->delete($relativePath);
                 }
             }
-            $newPath = $request->file('photo')->store('teachers', 'public');
-            $path = 'storage/' . $newPath;
+            $path = $request->file('photo')->store('images/teachers', 'public');
         }
 
         // Helper to sync dynamic subjects

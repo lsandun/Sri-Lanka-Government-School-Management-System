@@ -98,8 +98,8 @@ class SettingsController extends Controller
                         Storage::disk('public')->delete($relativePath);
                      }
                 }
-                $path = $request->file('logo')->store('settings', 'public');
-                SystemSetting::updateOrCreate(['key' => 'school_logo'], ['value' => 'storage/' . $path]);
+                $path = $request->file('logo')->store('images/settings', 'public');
+                SystemSetting::updateOrCreate(['key' => 'school_logo'], ['value' => $path]);
             }
 
             // 6. Sidebar Display Mode

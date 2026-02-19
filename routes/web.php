@@ -85,6 +85,7 @@ Route::middleware(['auth'])->group(function () {
     // ============ STUDENTS ============
     Route::get('/students', [StudentController::class, 'index'])->name('students.index');
     Route::get('/students/export-pdf', [StudentController::class, 'exportPdf'])->name('students.pdf');
+    Route::get('/students/{student}/export-profile-pdf', [StudentController::class, 'exportProfilePdf'])->name('students.export-profile-pdf');
 
     Route::middleware('admin')->group(function () {
         Route::get('/students/create', [StudentController::class, 'create'])->name('students.create');
@@ -246,13 +247,25 @@ Route::middleware(['auth'])->group(function () {
 });
 
 
-// NativePHP Image Serving Fix
-Route::get('/storage/{path}', function ($path) {
+// NativePHP Universal Image Serving
+// Bypasses symlinks by serving directly from storage/app/public/
+Route::get('/local-image/{path}', function ($path) {
+    // Prevent directory traversal
+    if (strpos($path, '..') !== false) {
+        abort(404);
+    }
+    
     $filePath = storage_path('app/public/' . $path);
 
     if (!file_exists($filePath)) {
         abort(404);
     }
+    
+    // Determine mime type
+    $mimeType = File::mimeType($filePath);
 
-    return response()->file($filePath);
-})->where('path', '.*');
+    return response()->file($filePath, [
+        'Content-Type' => $mimeType,
+        'Cache-Control' => 'public, max-age=31536000',
+    ]);
+})->where('path', '.*')->name('local.image');

@@ -119,8 +119,20 @@ class StudentController extends Controller
         $schoolName = $settings['school_name'] ?? 'School Management System';
         $schoolLogo = $settings['school_logo'] ?? null;
         $logoPath = null;
-        if ($schoolLogo && file_exists(public_path($schoolLogo))) {
-             $logoPath = public_path($schoolLogo);
+        
+        // NativePHP Image Handling for PDF
+        if ($schoolLogo) {
+             // If it's stored in storage/app/public/images/settings/...
+             // We need the absolute path for DOMPDF
+             $relativePath = str_replace('storage/', '', $schoolLogo);
+             $absolutePath = storage_path('app/public/' . $relativePath);
+             
+             if (file_exists($absolutePath)) {
+                 $logoPath = $absolutePath;
+             } elseif (file_exists(public_path($schoolLogo))) {
+                 // Fallback for old images
+                 $logoPath = public_path($schoolLogo);
+             }
         }
 
         $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.student-list', [
@@ -133,6 +145,44 @@ class StudentController extends Controller
         ]);
 
         return $pdf->download('student-report-' . $type . '.pdf');
+    }
+
+    public function exportProfilePdf(Student $student)
+    {
+        $settings = \App\Models\Setting::all()->pluck('value', 'key');
+        $schoolName = $settings['school_name'] ?? 'School Management System';
+        $schoolLogo = $settings['school_logo'] ?? null;
+        $logoPath = null;
+        
+        // NativePHP Image Handling for PDF
+        if ($schoolLogo) {
+             $relativePath = str_replace('storage/', '', $schoolLogo);
+             $absolutePath = storage_path('app/public/' . $relativePath);
+             if (file_exists($absolutePath)) {
+                 $logoPath = $absolutePath;
+             } elseif (file_exists(public_path($schoolLogo))) {
+                 $logoPath = public_path($schoolLogo);
+             }
+        }
+        
+        // Student Photo handling
+        $studentPhotoPath = null;
+        if ($student->photo_path) {
+             $relativePath = str_replace('storage/', '', $student->photo_path);
+             $absolutePath = storage_path('app/public/' . $relativePath);
+             if (file_exists($absolutePath)) {
+                 $studentPhotoPath = $absolutePath;
+             }
+        }
+
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.student-profile', [
+            'student' => $student,
+            'schoolName' => $schoolName,
+            'schoolLogo' => $logoPath,
+            'studentPhoto' => $studentPhotoPath
+        ]);
+
+        return $pdf->download('student-profile-' . $student->index_number . '.pdf');
     }
 
     public function show(Student $student)
@@ -182,8 +232,14 @@ class StudentController extends Controller
 
         $path = null;
         if ($request->hasFile('photo')) {
-            $path = $request->file('photo')->store('students', 'public');
-            $path = 'storage/' . $path; 
+            // Store directly to storage/app/public/images/students
+            $path = $request->file('photo')->store('images/students', 'public');
+            // We save relative path 'images/students/xyz.jpg' effectively if we don't prepend 'storage/'
+            // BUT existing logic expects 'storage/' prefix or we adjust accessors.
+            // Let's stick to the convention used in 'local-image' route: 'images/students/xyz.jpg'
+            // But we need to be careful about what existing views expect.
+            // For now, let's just save the path relative to 'public' disk root.
+            // $path will be 'images/students/filename.hash'
         }
 
         Student::create([
@@ -198,7 +254,7 @@ class StudentController extends Controller
             'admission_date' => $validated['admission_date'],
             'contact_number' => $request->contact_number,
             'parent_email' => $request->parent_email,
-            'photo_path'   => $path,
+            'photo_path'   => $path, // No 'storage/' prefix needed for our new helper, but legacy might break? We will update frontend.
             'sync_source'  => 'manual',
             'status'       => 'Active'
         ]);
@@ -248,11 +304,17 @@ class StudentController extends Controller
         $path = $student->photo_path;
         if ($request->hasFile('photo')) {
             if ($student->photo_path) {
-                $relativePath = str_replace('storage/', '', $student->photo_path);
-                Storage::disk('public')->delete($relativePath);
+                // Delete old photo
+                $oldPath = $student->photo_path;
+                // Handle legacy 'storage/' prefix if present
+                $relativePath = str_replace('storage/', '', $oldPath);
+                
+                if (Storage::disk('public')->exists($relativePath)) {
+                    Storage::disk('public')->delete($relativePath);
+                }
             }
-            $newPath = $request->file('photo')->store('students', 'public');
-            $path = 'storage/' . $newPath;
+            // Store new photo in images/students directory
+            $path = $request->file('photo')->store('images/students', 'public');
         }
 
         $student->update([
