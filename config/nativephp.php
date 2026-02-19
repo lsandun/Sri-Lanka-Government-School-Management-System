@@ -7,15 +7,14 @@ return [
     | Application Version
     |--------------------------------------------------------------------------
     */
-    'version' => env('NATIVEPHP_APP_VERSION', '1.0.3'), // ⚠️ Version eka increase kala
+    'version' => env('NATIVEPHP_APP_VERSION', '1.0.4'), // ⚠️ Version eka increase kala
 
     /*
     |--------------------------------------------------------------------------
     | Application Icon (IMPORTANT FIX)
     |--------------------------------------------------------------------------
     */
-    'icon' => base_path('icon.ico'), // ✅ resource_path() wenuwata base_path()
-
+    'icon' => public_path('app-icon.ico'), // ✅ icon location
     /*
     |--------------------------------------------------------------------------
     | Application ID
