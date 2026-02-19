@@ -238,7 +238,7 @@ const getTimetableCell = (dayId, periodId) => {
                 <div class="bg-gradient-to-r from-[#2c5f2d] to-[#3a7a3b] p-6 text-white">
                     <div class="flex items-center gap-6">
                         <div class="w-24 h-24 rounded-full bg-white/20 flex items-center justify-center text-3xl font-bold border-4 border-white/30 overflow-hidden">
-                            <img v-if="t.photo_path" :src="'/' + t.photo_path" class="w-full h-full object-cover" />
+                            <img v-if="t.photo_path" :src="`/local-image/${t.photo_path.replace('storage/', '')}`" class="w-full h-full object-cover" />
                             <span v-else>{{ t.full_name?.charAt(0) }}</span>
                         </div>
                         <div>

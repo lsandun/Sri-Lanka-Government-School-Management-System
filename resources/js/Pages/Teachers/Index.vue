@@ -195,7 +195,7 @@ const clearAllColumns = () => { selectedColumns.value = ['full_name']; };
                                 <td class="px-6 py-5 whitespace-nowrap">
                                     <div class="flex items-center cursor-pointer" @click="!isTrashed && router.visit(route('teachers.show', teacher.id))">
                                         <div class="flex-shrink-0 h-12 w-12 relative">
-                                            <img v-if="teacher.photo_path" :src="teacher.photo_path.startsWith('storage') ? '/' + teacher.photo_path : '/storage/' + teacher.photo_path" class="h-12 w-12 rounded-full object-cover border-2 border-white shadow-sm group-hover:scale-105 transition-transform duration-300" alt="" />
+                                            <img v-if="teacher.photo_path" :src="`/local-image/${teacher.photo_path.replace('storage/', '')}`" class="h-12 w-12 rounded-full object-cover border-2 border-white shadow-sm group-hover:scale-105 transition-transform duration-300" alt="" />
                                             <div v-else class="h-12 w-12 rounded-full bg-gradient-to-br from-green-600 to-green-700 flex items-center justify-center text-white font-bold border-2 border-white shadow-sm text-lg group-hover:scale-105 transition-transform duration-300">
                                                 {{ teacher.full_name.charAt(0) }}
                                             </div>
