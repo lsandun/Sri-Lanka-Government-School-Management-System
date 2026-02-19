@@ -277,11 +277,7 @@ const submit = () => {
                                         <p v-if="form.errors.epf_no" class="text-red-500 text-xs mt-1 absolute -bottom-5 input-error-msg">{{ form.errors.epf_no }}</p>
                                     </div>
 
-                                    <div class="md:col-span-2 relative">
-                                        <input v-model="form.teacher_reg_no" type="text" id="teacher_reg_no" class="peer h-14 w-full border-gray-300 rounded-xl text-gray-900 placeholder-transparent focus:outline-none focus:border-[#2c5f2d] focus:ring-0" placeholder="Reg No" />
-                                        <label for="teacher_reg_no" class="absolute left-3 top-1 text-xs text-gray-500 transition-all peer-placeholder-shown:text-base peer-placeholder-shown:text-gray-400 peer-placeholder-shown:top-4 peer-focus:top-1 peer-focus:text-xs peer-focus:text-[#2c5f2d]">Teacher Registration Number</label>
-                                        <p v-if="form.errors.teacher_reg_no" class="text-red-500 text-xs mt-1 absolute -bottom-5 input-error-msg">{{ form.errors.teacher_reg_no }}</p>
-                                    </div>
+
 
                                     <div class="md:col-span-2 relative">
                                         <input v-model="form.salary_increment_date" type="date" id="salary_increment_date" class="peer h-14 w-full border-gray-300 rounded-xl text-gray-900 placeholder-transparent focus:outline-none focus:border-[#2c5f2d] focus:ring-0" placeholder="Increment Date" />

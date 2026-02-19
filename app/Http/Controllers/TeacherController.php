@@ -25,7 +25,7 @@ class TeacherController extends Controller
             $query->where(function ($q) use ($search) {
                 $q->where('full_name', 'like', "%{$search}%")
                   ->orWhere('employee_id', 'like', "%{$search}%")
-                  ->orWhere('teacher_reg_no', 'like', "%{$search}%")
+
                   ->orWhere('nic', 'like', "%{$search}%");
             });
         }
@@ -141,7 +141,7 @@ class TeacherController extends Controller
             // 'employee_id'     => 'required|unique:teachers', // Auto-generated
             'emp_number'      => 'nullable|string|max:50',
             'epf_no'          => 'nullable|string',
-            'teacher_reg_no'  => 'nullable|string|max:50',
+
             'salary_increment_date' => 'nullable|date',
             'designation'     => 'required|string',
             'service_grade'   => 'required|string',
@@ -188,7 +188,7 @@ class TeacherController extends Controller
             'employee_id'      => $empId,
             'emp_number'       => $request->emp_number,
             'epf_no'           => $request->epf_no,
-            'teacher_reg_no'   => $request->teacher_reg_no,
+
             'salary_increment_date' => $request->salary_increment_date,
             'designation'      => $validated['designation'],
             'service_grade'    => $validated['service_grade'],
@@ -230,7 +230,7 @@ class TeacherController extends Controller
             'employee_id'     => 'nullable|unique:teachers,employee_id,' . $teacher->id,
             'emp_number'      => 'nullable|string|max:50',
             'epf_no'          => 'nullable|string',
-            'teacher_reg_no'  => 'nullable|string|max:50',
+
             'salary_increment_date' => 'nullable|date',
             'designation'     => 'required|string',
             'service_grade'   => 'required|string',
@@ -270,7 +270,7 @@ class TeacherController extends Controller
             'employee_id'      => $validated['employee_id'] ?? $teacher->employee_id,
             'emp_number'       => $request->emp_number,
             'epf_no'           => $request->epf_no,
-            'teacher_reg_no'   => $request->teacher_reg_no,
+
             'salary_increment_date' => $request->salary_increment_date,
             'designation'      => $validated['designation'],
             'service_grade'    => $validated['service_grade'],
