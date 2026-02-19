@@ -14,7 +14,7 @@ defineProps({
 const form = useForm({
     email: '',
     password: '',
-    remember: false,
+    password: '',
 });
 
 const showPassword = ref(false);
@@ -127,19 +127,7 @@ const submit = () => {
                         </div>
                     </div>
 
-                    <!-- Remember Me -->
-                    <div class="flex items-center">
-                        <input
-                            id="remember-me"
-                            type="checkbox"
-                            name="remember"
-                            class="w-4 h-4 text-[#2c5f2d] border-gray-300 rounded focus:ring-[#2c5f2d] cursor-pointer"
-                            v-model="form.remember"
-                        />
-                        <label for="remember-me" class="ml-2 block text-sm text-gray-600 cursor-pointer select-none">
-                            Keep me signed in
-                        </label>
-                    </div>
+
 
                     <!-- Submit Button -->
                     <div>

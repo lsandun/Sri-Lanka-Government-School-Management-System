@@ -42,7 +42,7 @@ Route::middleware('guest')->group(function () {
             'password' => ['required'],
         ]);
 
-        if (Auth::attempt($credentials, $request->boolean('remember'))) {
+        if (Auth::attempt($credentials, false)) {
             $request->session()->regenerate();
 
             // Role-based redirection
