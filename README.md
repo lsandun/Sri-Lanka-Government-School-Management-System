@@ -1,5 +1,12 @@
 # Sri Lanka Government School Management System
 
+## Application interface preview
+
+![School management dashboard preview](docs/images/school-management-dashboard-preview.svg)
+
+> **Preview note:** This is an illustrative dashboard visual derived from the actual `Dashboard.vue` components (student, teacher, class and admission summaries; grade breakdown; quick actions). Displayed counts are placeholders, not live school data or a captured runtime screenshot.
+
+
 Welcome to the School Management System! This guide will help you set up and run the project on your computer.
 
 ## Prerequisites (Requirements)
